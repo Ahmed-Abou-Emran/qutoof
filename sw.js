@@ -1,6 +1,6 @@
 // Offline cache for the Qutoof reader. Shell and index: network first (fresh after a monthly update), cache as fallback.
 // Post files and images: cache first (fetched past the HTTP cache so a new version never stores an old part file), since a published part never changes under the same name. Audio is left to the network (range requests).
-const V='qutoof-d245ae74f5';
+const V='qutoof-883f2e39b2';
 const SHELL=['./','./index.html','./index.json','./orgs.json','./ayat.json','./manifest.webmanifest','./icon-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

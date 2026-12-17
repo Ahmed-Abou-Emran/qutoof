@@ -454,6 +454,8 @@ button.chip,a.chip{min-height:44px}
 html{scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 .size button,.themebtn,.listenbtn{height:auto;min-height:44px}
 .tog svg{width:1.2em;height:1.2em}
+/* v36: iOS zooms into any field under 16px on focus */
+:is(input,textarea,select):not([type=checkbox]):not([type=radio]):not([type=range]){font-size:max(16px,1rem)!important}
 
 </style>
 
