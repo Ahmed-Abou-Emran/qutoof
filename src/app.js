@@ -517,6 +517,27 @@ async function shareImage(){
     const a=el('a',{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('حُفظت الصورة');
   }catch(e){toast('تعذّر تجهيز الصورة')}finally{imgBusy=false}
 }
+/* ---------- v34: optional daily plan — each day starts fresh; no streaks, no missed-day debt ---------- */
+const PLAN_N=[3,5,10,20];
+const postsWord=n=>n>=3&&n<=10?AR(n)+' منشورات':AR(n)+' منشورًا';
+function finishIn(days){
+  const cnt=(n,one,two,few,many)=>n===1?one:n===2?two:n<=10?AR(n)+' '+few:AR(n)+' '+many;
+  if(days<=1)return 'يوم';if(days<14)return 'نحو '+cnt(days,'يوم','يومين','أيام','يومًا');
+  if(days<60)return 'نحو '+cnt(Math.round(days/7),'أسبوع','أسبوعين','أسابيع','أسبوعًا');
+  return 'نحو '+cnt(Math.round(days/30),'شهر','شهرين','أشهر','شهرًا')}
+function planBox(all){
+  const p=S.meta.plan,box=el('section',{class:'plan'});
+  const choose=()=>{box.replaceChildren(el('strong',null,'خطة قراءة يومية'),el('p',{class:'muted'},'اختر قدرًا يناسبك. كل يوم يبدأ من جديد؛ لا يتراكم ما فات، ولا يُحسب عليك شيء.'),
+    el('div',{class:'chips'},PLAN_N.map(n=>el('button',{class:'chip',type:'button','aria-pressed':p&&p.n===n?'true':'false',onclick:()=>{S.meta.plan={n,since:Date.now()};markDirty('meta');render()}},postsWord(n)+' في اليوم')),
+      p?el('button',{class:'chip',type:'button',onclick:()=>{delete S.meta.plan;markDirty('meta');render()}},'أوقف الخطة'):null))};
+  if(!p){box.classList.add('off');box.append(el('button',{class:'linkbtn',type:'button',onclick:choose},'خطة قراءة يومية (اختيارية)'));return box}
+  const today=logCounts().today,left=all.tot-all.rd,done=today>=p.n;
+  box.append(
+    el('div',{class:'row',style:'justify-content:space-between;gap:8px'},el('strong',null,done?'أتممت قراءة اليوم. ما زاد فهو خير.':'اليوم: قرأت '+AR(today)+' من '+AR(p.n)),
+      el('button',{class:'linkbtn',type:'button',onclick:choose},'غيّر')),
+    left?el('p',{class:'muted'},'بقدر '+postsWord(p.n)+' في اليوم تُتمّ الكتاب في '+finishIn(Math.ceil(left/p.n))+'.'):null);
+  return box;
+}
 /* ---------- v33: one of your own highlights each day ---------- */
 function dailyQuote(){
   const pool=[];for(const k of Object.keys(S.books).sort()){const b=bk(k);for(const id of Object.keys(b.h).sort()){if(!BYID[id])continue;for(const q of hlQuotes(id))if(q.length>=15)pool.push([id,q])}}
@@ -570,6 +591,7 @@ function renderHome(){
       el('span',{class:'stack',style:'gap:2px;min-width:0'},el('span',{class:'eyebrow'},(S.meta.last?'تابع القراءة':'ابدأ القراءة')+' · '+groupLabel(org,g)),el('span',{class:'t'},BYID[nxt].ti)),
       el('span',{class:'go'},'اقرأ ←')));}
   {const dq=dailyQuote();if(dq)v.append(dq)}
+  if(!fresh)v.append(planBox(all));
   const list=el('div',{class:'groups'});
   O.groups.forEach((g,gi)=>{
     const ids=groupIds(g),st=stats(ids);
