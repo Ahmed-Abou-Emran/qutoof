@@ -348,10 +348,11 @@ async function sharePost(id){
   const h=$('.post-head');(h||view()).append(box);box.querySelector('.pick').focus();
 }
 async function doShare(id,body,c){
-  const url=APP_URL+'#p-'+id,ql=qaLine(c),text=body+'\n— الشيخ أحمد سالم'+(ql?'\n\n'+ql:'');
+  // v41: the link goes in the text on its own line (apps glued the separate url field onto the Shaykh's name)
+  const url=APP_URL+'#p-'+id,ql=qaLine(c),text=body+'\n— الشيخ أحمد سالم'+(ql?'\n\n'+ql+'\n':'\n\n')+url;
   lastSel={t:'',id:'',at:0,gone:0};
-  if(navigator.share){try{await navigator.share({title:BYID[id].ti.slice(0,80),text,url});return}catch(e){if(e&&e.name==='AbortError')return}}
-  const all=text+'\n'+url;
+  if(navigator.share){try{await navigator.share({title:BYID[id].ti.slice(0,80),text});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const all=text;
   try{await Promise.race([navigator.clipboard.writeText(all),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),1500))]);toast('نُسخ النص والرابط');return}catch(e){}
   const old=$('#sharebox');if(old)old.remove();
   const ta=el('textarea',{readonly:true,rows:body.length>400?10:4,'aria-label':'نص المشاركة'});ta.value=all;
