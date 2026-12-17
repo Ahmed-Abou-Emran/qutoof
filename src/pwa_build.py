@@ -13,7 +13,9 @@ for d in ['img','audio']:
 for f in ['index.json','orgs.json','ayat.json']:shutil.copy(SITE+f,OUT+'/')
 for f in ['icon-192.png','icon-512.png','apple-touch-icon.png','favicon-32.png']:shutil.copy(ICON+f,OUT+'/')
 page=open(SITE+'index.html').read()
-ver=hashlib.sha1((page+open(SITE+'index.json').read()).encode()).hexdigest()[:10]
+_h=hashlib.sha1((page+open(SITE+'index.json').read()+open(SITE+'ayat.json').read()).encode())
+for f in sorted(need):_h.update(open(SITE+'books/'+f+'.json','rb').read())
+ver=_h.hexdigest()[:10]
 head='''<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
