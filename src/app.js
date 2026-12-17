@@ -316,14 +316,45 @@ function shareText(id){
   first=first||p.ti;return first.length>220?first.slice(0,first.lastIndexOf(' ',220)>120?first.lastIndexOf(' ',220):220)+'…':first;
 }
 function shareBtn(id){return el('button',{class:'listenbtn sharebtn',type:'button','aria-label':'شارك المنشور',title:'شارك',onclick:()=>sharePost(id)},'شارك')}
+/* v40: share an excerpt, the whole post with the Shaykh's comments, or everything with followers' questions and his replies */
+function qaCount(post){let q=0,r=0;if(post)for(const b of post.b){if(b.t==='follower')q++;else if(b.t==='reply')r++}return {q,r}}
+function qaLine(c){if(!c.q)return '';
+  if(c.q===1)return 'وعليه سؤال من أحد المتابعين'+(c.r?' وجواب الشيخ':'')+'، تجده في القطوف:';
+  const n=c.q===2?'سؤالان':c.q<=10?AR(c.q)+' أسئلة':AR(c.q)+' سؤالًا';
+  return 'وعليه '+n+' من المتابعين'+(c.r?' وأجوبة الشيخ':'')+'، تجدها في القطوف:'}
+function fullText(post,withQA){
+  const out=[];let prevT='post';
+  for(const b of post.b){
+    if((b.t==='follower'||b.t==='reply')&&!withQA)continue;
+    const lines=b.p.filter(l=>l==='\x00HR'||l.charCodeAt(0)!==0).map(l=>l==='\x00HR'?'ـــــ':l.trim()).filter(Boolean);
+    if(!lines.length)continue;
+    const lab=b.t==='sheikh'?'تعليق الشيخ:':b.t==='follower'?'سؤال من متابع:':b.t==='reply'?'جواب الشيخ:':'';
+    out.push((lab?lab+'\n':'')+lines.join('\n'));prevT=b.t;
+  }
+  return out.filter(Boolean).join('\n\n');
+}
 async function sharePost(id){
-  const url=APP_URL+'#p-'+id, text=shareText(id)+'\n— الشيخ أحمد سالم';
+  const hasSel=lastSel.id===id&&lastSel.t&&(!lastSel.gone||Date.now()-lastSel.gone<1500);
+  if(hasSel||!POSTS[id])return doShare(id,shareText(id),qaCount(POSTS[id]));
+  const post=POSTS[id],c=qaCount(post),sh=post.b.some(b=>b.t==='sheikh');
+  const old=$('#sharepick');if(old){old.remove();return}
+  const close=()=>box.remove();
+  const opt=(label,sub,fn)=>el('button',{class:'pick',type:'button',onclick:()=>{close();fn()}},el('strong',null,label),sub?el('span',{class:'muted'},sub):null);
+  const box=el('div',{class:'sharepick',id:'sharepick',role:'group','aria-label':'ماذا تشارك؟'},
+    el('div',{class:'row',style:'justify-content:space-between;align-items:center'},el('strong',null,'ماذا تشارك؟'),el('button',{class:'linkbtn','aria-label':'إغلاق',onclick:close},'✕')),
+    opt('مقتطف ورابط','أول المنشور، ورابط يفتحه في القطوف',()=>doShare(id,shareText(id),c)),
+    opt('المنشور كاملًا',sh?'مع تعليقات الشيخ عليه':'النص كله',()=>doShare(id,fullText(post,false),c)),
+    c.q?opt('مع أسئلة المتابعين وردود الشيخ','كل ما تحت المنشور ('+(c.q===1?'سؤال واحد':c.q===2?'سؤالان':AR(c.q)+(c.q<=10?' أسئلة':' سؤالًا'))+')',()=>doShare(id,fullText(post,true),{q:0,r:0})):null);
+  const h=$('.post-head');(h||view()).append(box);box.querySelector('.pick').focus();
+}
+async function doShare(id,body,c){
+  const url=APP_URL+'#p-'+id,ql=qaLine(c),text=body+'\n— الشيخ أحمد سالم'+(ql?'\n\n'+ql:'');
   lastSel={t:'',id:'',at:0,gone:0};
   if(navigator.share){try{await navigator.share({title:BYID[id].ti.slice(0,80),text,url});return}catch(e){if(e&&e.name==='AbortError')return}}
   const all=text+'\n'+url;
   try{await Promise.race([navigator.clipboard.writeText(all),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),1500))]);toast('نُسخ النص والرابط');return}catch(e){}
   const old=$('#sharebox');if(old)old.remove();
-  const ta=el('textarea',{readonly:true,rows:4,'aria-label':'نص المشاركة'});ta.value=all;
+  const ta=el('textarea',{readonly:true,rows:body.length>400?10:4,'aria-label':'نص المشاركة'});ta.value=all;
   const box=el('div',{class:'sharebox',id:'sharebox'},el('span',{class:'muted'},'انسخ هذا وأرسله:'),ta,el('button',{class:'linkbtn','aria-label':'إغلاق',onclick:()=>box.remove()},'✕'));
   const h=$('.post-head');(h||view()).append(box);ta.focus();ta.select();
 }
@@ -998,7 +1029,7 @@ async function initListen(){
       t.onLine(e=>{if(e.id==null)return;const i=+e.id;markLine(i);const l=LX.lines[i];
         if(l&&l.audio){t.pause().catch(()=>{});playClips(l.audio,()=>{if(LX.state!=='idle'){drawLBar();t.resume().catch(()=>{})}})}});}}}}catch(e){}
 }
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!hlBar.hidden){hideBar();getSelection().removeAllRanges()}const sb=$('#sharebox');if(sb)sb.remove();if(typeof backPill!=='undefined')backPill.hidden=true;if(LX.state!=='idle')listenStop()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!hlBar.hidden){hideBar();getSelection().removeAllRanges()}const sb=$('#sharebox');if(sb)sb.remove();{const sp=$('#sharepick');if(sp)sp.remove()}if(typeof backPill!=='undefined')backPill.hidden=true;if(LX.state!=='idle')listenStop()});
 
 /* ---------- highlighting ---------- */
 const WB=/[\s\u060C\u061B\u061F.,!?:;«»"()\[\]﴿﴾=]/;
