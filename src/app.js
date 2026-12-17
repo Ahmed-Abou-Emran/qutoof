@@ -213,7 +213,7 @@ function render(){
   if(h==='review'&&current!=='review')reviewQueue=null;
   if(!h.startsWith('p-'))findWords=null;
   if(h!==current)listenStop();
-  current=h;hideBar();view().classList.toggle('reading',h.startsWith('p-'));{const t=$('#tools');if(t)t.remove()}progEl.hidden=true;
+  current=h;hideBar();{const hd=$('.bar');hd.classList.toggle('peek',h.startsWith('p-'));hd.classList.remove('hid');document.documentElement.classList.remove('hdr')}view().classList.toggle('reading',h.startsWith('p-'));{const t=$('#tools');if(t)t.remove()}progEl.hidden=true;
   $('#savedLink').toggleAttribute('aria-current',h==='saved');if(h==='saved')$('#savedLink').setAttribute('aria-current','page');
   if(h.startsWith('g-')){const m=h.match(/^g-([a-z]+)-(.+)$/);if(m&&ORG[m[1]]){renderGroup(m[1],m[2])}else renderHome()}
   else if(h.startsWith('p-'))renderPost(h.slice(2));
@@ -229,6 +229,25 @@ function render(){
   if(!h.startsWith('p-'))scrollTo(0,scrollMem[h]||0);
 }
 addEventListener('hashchange',e=>{try{scrollMem[new URL(e.oldURL).hash.slice(1)||'home']=scrollY}catch(_){}render()});
+/* v37: back — in the header, and an edge swipe in the installed iPhone app (no browser back there) */
+const navStack=[location.hash.slice(1)||'home'];
+addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'home';if(navStack[navStack.length-2]===h)navStack.pop();else if(navStack[navStack.length-1]!==h)navStack.push(h);syncBack()});
+function parentOf(h){
+  if(h.startsWith('p-')){const id=h.slice(2);if(BYID[id]){try{const org=curOrg(),w=where(id,org);if(w)return 'g-'+org+'-'+ORG[org].groups[w.g].key}catch(_){}}return 'home'}
+  if(h==='review')return 'saved';
+  return 'home';
+}
+function goBack(){const h=location.hash.slice(1)||'home';if(h==='home')return;if(navStack.length>1)history.back();else location.hash=parentOf(h)}
+const backBtn=el('button',{class:'hback',type:'button','aria-label':'رجوع',hidden:true,onclick:goBack},
+  (()=>{const ns='http://www.w3.org/2000/svg',sv=document.createElementNS(ns,'svg');sv.setAttribute('viewBox','0 0 24 24');sv.setAttribute('aria-hidden','true');const pa=document.createElementNS(ns,'path');pa.setAttribute('d','M9 5l7 7-7 7');sv.append(pa);return sv})());
+{const b=$('.bar .brand');if(b)b.before(backBtn)}
+function syncBack(){backBtn.hidden=(location.hash.slice(1)||'home')==='home'}
+syncBack();
+if(navigator.standalone){let sx=null,sy=0,st=0;
+  addEventListener('touchstart',e=>{const t=e.touches[0];sx=(e.touches.length===1&&(t.clientX<24||t.clientX>innerWidth-24))?t.clientX:null;sy=t.clientY;st=Date.now()},{passive:true});
+  addEventListener('touchend',e=>{if(sx==null)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=Math.abs(t.clientY-sy);const from=sx<24?1:-1;sx=null;
+    if(dx*from>70&&dy<Math.abs(dx)*.6&&Date.now()-st<800&&!getSelection().toString())goBack()},{passive:true});
+}
 function softRefresh(){
   if(!IDX)return;
   if(current.startsWith('p-')){const id=current.slice(2);if(!BYID[id])return;const tools=$('#tools');if(tools)tools.replaceWith(postTools(id));
@@ -773,6 +792,8 @@ addEventListener('scroll',()=>{
   document.documentElement.style.setProperty('--rp',f);
   {const dy=scrollY-lastY;const bar=$('#tools');
    if(bar){if(dy>12&&scrollY>160&&f<0.96&&LX.state==='idle'&&hlBar.hidden)bar.classList.add('away');else if(dy<-8||f>=0.96)bar.classList.remove('away')}
+   {const hd=$('.bar');if(dy>12&&scrollY>160)hd.classList.add('hid');else if(dy<-8||scrollY<=160)hd.classList.remove('hid');
+    document.documentElement.classList.toggle('hdr',!hd.classList.contains('hid')&&scrollY>160)}
    if(Math.abs(dy)>8)lastY=scrollY}
   trackPlace();
   const id=current.slice(2);clearTimeout(posT);posT=setTimeout(()=>{if(current!=='p-'+id||!(BYID[id]&&BYID[id].n>4000))return;
