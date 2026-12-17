@@ -406,3 +406,6 @@ button.chip,a.chip{min-height:44px}
 /* v31 follow-along sentence */
 .text p.speaking.sent{background:none;box-shadow:none}
 ::highlight(lx){background-color:var(--star-soft);color:inherit}
+
+/* v32 back pill */
+.backpill{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:0;right:0;margin-inline:auto;width:max-content;z-index:9;border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:999px;padding:10px 16px;min-height:44px;font:inherit;font-size:.88rem;box-shadow:0 4px 16px rgb(0 0 0 / .14)}

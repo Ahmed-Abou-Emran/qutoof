@@ -430,6 +430,9 @@ button.chip,a.chip{min-height:44px}
 .text p.speaking.sent{background:none;box-shadow:none}
 ::highlight(lx){background-color:var(--star-soft);color:inherit}
 
+/* v32 back pill */
+.backpill{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:0;right:0;margin-inline:auto;width:max-content;z-index:9;border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:999px;padding:10px 16px;min-height:44px;font:inherit;font-size:.88rem;box-shadow:0 4px 16px rgb(0 0 0 / .14)}
+
 </style>
 
 <div id="app" dir="rtl" lang="ar">
@@ -648,6 +651,7 @@ const view=()=>$('#view');
 let current='', firstRender=true;
 const scrollMem={};
 function render(){
+  resetPlace();
   let h=location.hash.slice(1)||'home';
   if(h.startsWith('b-')){location.replace('#g-src-'+h.slice(2));return}
   if(h==='review'&&current!=='review')reviewQueue=null;
@@ -1179,11 +1183,25 @@ addEventListener('scroll',()=>{
   {const dy=scrollY-lastY;const bar=$('#tools');
    if(bar){if(dy>12&&scrollY>160&&f<0.96&&LX.state==='idle'&&hlBar.hidden)bar.classList.add('away');else if(dy<-8||f>=0.96)bar.classList.remove('away')}
    if(Math.abs(dy)>8)lastY=scrollY}
+  trackPlace();
   const id=current.slice(2);clearTimeout(posT);posT=setTimeout(()=>{if(current!=='p-'+id||!(BYID[id]&&BYID[id].n>4000))return;
     const ps=art.querySelectorAll('p');let i=0;for(;i<ps.length;i++)if(ps[i].getBoundingClientRect().bottom>8)break;
     readPos[id]={i,f};ls.set('qutoof-pos',JSON.stringify(readPos))},400);
 },{passive:true});
 let lastY=0;
+/* v32: back to where I was — the anchor is the last place you paused to read; a long jump away offers the way back */
+let anchorY=null,dwellT=null,anchorFor=null,returning=0;
+const backPill=el('button',{class:'backpill',type:'button',hidden:true,onclick:()=>{const y=anchorY;backPill.hidden=true;returning=Date.now();if(y!=null)scrollTo({top:y,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}},'↩ عُد إلى حيث كنت');
+document.body.append(backPill);
+function trackPlace(){
+  if(anchorY==null||anchorFor!==current)return;
+  if(LX.state!=='idle'){anchorY=scrollY;backPill.hidden=true;return}
+  if(returning){if(Date.now()-returning<1500&&Math.abs(scrollY-anchorY)>.5*innerHeight)return;returning=0}
+  const far=Math.abs(scrollY-anchorY),H=innerHeight;
+  if(backPill.hidden){clearTimeout(dwellT);dwellT=setTimeout(()=>{if(backPill.hidden&&anchorFor===current)anchorY=scrollY},3000);if(far>1.5*H)backPill.hidden=false}
+  else{if(far<.5*H){backPill.hidden=true;anchorY=scrollY}clearTimeout(dwellT);dwellT=setTimeout(()=>{if(anchorFor===current){anchorY=scrollY;backPill.hidden=true}},25000)}
+}
+function resetPlace(){backPill.hidden=true;clearTimeout(dwellT);anchorY=null;anchorFor=null}
 async function renderPost(id){
   const p=BYID[id];if(!p)return renderHome();
   const org=curOrg(),O=ORG[org],w=where(id,org),g=O.groups[w.g];
@@ -1235,6 +1253,7 @@ async function renderPost(id){
   if(found);else if(f>0.03&&f<0.97&&!isRead(id)){requestAnimationFrame(()=>{const p=rp&&rp.i!=null&&art.querySelectorAll('p')[rp.i];if(p)p.scrollIntoView({block:'start'});else scrollTo(0,f*(document.documentElement.scrollHeight-innerHeight));toast('تابعت من حيث توقفت')})}else scrollTo(0,0);
   if(!firstRender){const h1=v.querySelector('h1');h1&&h1.focus({preventScroll:true})}
   if(next&&!POSTS[next])loadBook(fOf(next)).catch(()=>{});
+  resetPlace();const here=current;setTimeout(()=>{if(current===here){anchorFor=here;anchorY=found?null:scrollY;if(found)anchorFor=null}},1200);
 }
 
 function showFinds(v,art,ws){ // opened from search: light the matching paragraphs and step through them
