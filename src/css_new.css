@@ -368,3 +368,12 @@ h1[tabindex="-1"]:focus{outline:none}
 .install .stack{flex:1}
 .install .muted{line-height:1.7}
 .install .linkbtn{min-width:44px;min-height:44px;font-size:1rem}
+
+/* v28 share + move progress */
+.sharebtn{color:var(--muted)}
+.sharebox{display:flex;flex-direction:column;gap:6px;margin:10px 0;position:relative}
+.sharebox textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit}
+.sharebox .linkbtn{position:absolute;top:-6px;left:0;min-width:44px;min-height:44px}
+.movebox{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.movebox p{margin:6px 0 10px;font-size:.88rem}
+.ptools{flex-wrap:wrap;row-gap:8px}

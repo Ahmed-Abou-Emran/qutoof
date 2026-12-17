@@ -279,6 +279,61 @@ function installHint(){
   return box;
 }
 
+
+/* ---------- v28: share a post, move progress between devices ---------- */
+const APP_URL='https://ahmed-abou-emran.github.io/qutoof/';
+let lastSel={t:'',id:'',at:0};
+document.addEventListener('selectionchange',()=>{const sel=getSelection();const a=$('#article');if(!sel||sel.isCollapsed||!a||!a.contains(sel.anchorNode))return;const t=sel.toString().replace(/\s+/g,' ').trim();if(t.length>8)lastSel={t,id:a.dataset.post,at:Date.now()}});
+function shareText(id){
+  const p=BYID[id],post=POSTS[id];
+  if(lastSel.id===id&&Date.now()-lastSel.at<60000&&lastSel.t){const t=lastSel.t;return '«'+(t.length>700?t.slice(0,700)+'…':t)+'»'}
+  let first='';if(post)for(const b of post.b){for(const l of b.p){if(l.charCodeAt(0)!==0&&l.trim().length>20){first=l.trim();break}}if(first)break}
+  first=first||p.ti;return first.length>220?first.slice(0,first.lastIndexOf(' ',220)>120?first.lastIndexOf(' ',220):220)+'…':first;
+}
+function shareBtn(id){return el('button',{class:'listenbtn sharebtn',type:'button','aria-label':'شارك المنشور',title:'شارك',onclick:()=>sharePost(id)},'شارك')}
+async function sharePost(id){
+  const url=APP_URL+'#p-'+id, text=shareText(id)+'\n— الشيخ أحمد سالم';
+  lastSel={t:'',id:'',at:0};
+  if(navigator.share){try{await navigator.share({title:BYID[id].ti.slice(0,80),text,url});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const all=text+'\n'+url;
+  try{await Promise.race([navigator.clipboard.writeText(all),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),1500))]);toast('نُسخ النص والرابط');return}catch(e){}
+  const old=$('#sharebox');if(old)old.remove();
+  const ta=el('textarea',{readonly:true,rows:4,'aria-label':'نص المشاركة'});ta.value=all;
+  const box=el('div',{class:'sharebox',id:'sharebox'},el('span',{class:'muted'},'انسخ هذا وأرسله:'),ta,el('button',{class:'linkbtn','aria-label':'إغلاق',onclick:()=>box.remove()},'✕'));
+  const h=$('.post-head');(h||view()).append(box);ta.focus();ta.select();
+}
+function moveBox(){
+  const inp=el('input',{type:'file',accept:'.json,application/json',hidden:true,onchange:()=>{const f=inp.files&&inp.files[0];inp.value='';if(f)importProgress(f)}});
+  return el('section',{class:'movebox'},
+    el('strong',null,'انقل تقدّمك'),
+    el('p',{class:'muted'},'احفظ ملفًا بتقدّمك ومحفوظاتك وفوائدك، ثم افتحه بـ«استرجع» على جهاز آخر أو في نسخة التطبيق. الاسترجاع يضيف ولا يمحو شيئًا.'),
+    el('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},
+      el('button',{class:'listenbtn',type:'button',onclick:exportProgress},'احفظ ملف التقدّم'),
+      el('button',{class:'listenbtn',type:'button',onclick:()=>inp.click()},'استرجع من ملف'),inp));
+}
+async function exportProgress(){
+  const books={};for(const k of Object.keys(S.books))if(/^p[12]-\d\d$/.test(k))books[k]=S.books[k];
+  const data=JSON.stringify({app:'qutoof',v:2,at:Date.now(),books,rv:S.rv,size:S.meta.size||null});
+  const d=new Date(),name='qutoof-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';
+  if(window.claude&&claude.use){try{const dl=await claude.use('downloads');if(dl){const r=await dl.save({filename:name,data});if(r!=='declined')toast('حُفظ الملف');return}}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable'){toast('افتح الصفحة في المتصفح لحفظ الملف');return}}}
+  try{const file=new File([data],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})&&/iP(hone|ad|od)|Android/i.test(navigator.userAgent)){await navigator.share({files:[file],title:'تقدّمي في القطوف'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=el('a',{href:URL.createObjectURL(new Blob([data],{type:'application/json'})),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('حُفظ الملف');
+}
+async function importProgress(file){
+  let d;try{d=JSON.parse(await file.text())}catch(e){toast('هذا الملف ليس ملف تقدّم القطوف');return}
+  if(!d||d.app!=='qutoof'||typeof d.books!=='object'){toast('هذا الملف ليس ملف تقدّم القطوف');return}
+  const A=IDX.alias||{};let n=0;
+  for(const k of Object.keys(d.books)){const src=d.books[k];if(!/^p[12]-\d\d$/.test(k)||!src||typeof src!=='object')continue;
+    for(const f of 'rslnfh'){const m=src[f];if(!m||typeof m!=='object')continue;
+      for(const oid of Object.keys(m)){const id=A[oid]||oid;if(!BYID[id])continue;const val=m[oid];
+        if(f==='h'?!Array.isArray(val):(f==='n'||f==='f')?typeof val!=='string':typeof val!=='number')continue;
+        const b=bk(kOf(id));
+        if(!(id in b[f])||(f!=='h'&&!b[f][id])){b[f][id]=val;n++;markDirty(kOf(id)+'-'+KIND[f])}
+        else if(f==='r'&&val<b[f][id]){b[f][id]=val;markDirty(kOf(id)+'-rs')}}}}
+  if(d.rv&&typeof d.rv==='object')for(const oid of Object.keys(d.rv)){const id=A[oid]||oid,x=d.rv[oid];if(BYID[id]&&!S.rv[id]&&Array.isArray(x)&&x.length===2){S.rv[id]=x;n++;markDirty('rv')}}
+  saveLocal();toast(n?'أُضيف من الملف: '+AR(n):'لا جديد في هذا الملف؛ كل ما فيه موجود عندك');softRefresh();
+}
+
 /* ---------- home ---------- */
 function nextUnreadAfter(org,id){const lin=LIN[org];let i=id&&WHERE[org][id]?WHERE[org][id].i:-1;for(let j=i+1;j<lin.length;j++)if(!isRead(lin[j]))return lin[j];for(let j=0;j<=i&&j<lin.length;j++)if(!isRead(lin[j]))return lin[j];return null}
 function renderHome(){
@@ -343,7 +398,8 @@ function renderHome(){
       el('dt',null,'الفائدة'),el('dd',{style:'margin:0'},'اكتب الفكرة في سطر بكلماتك، ثم اختبر تذكّرك لها في «المراجعة».'),
       el('dt',null,'المراجعة'),el('dd',{style:'margin:0'},'تعود إليك المنشورات المهمة بعد يوم ثم ٣ ثم ٧ ثم ٢١ ثم ٦٠ يومًا، خمسة في اليوم.'),
       el('dt',null,'ملاحظة'),el('dd',{style:'margin:0'},'اكتب ما شئت تحت أي منشور، ويظهر مع المحفوظ.'),
-      el('dt',null,'الحفظ'),el('dd',{style:'margin:0',id:'syncNote'},SYNC_NOTE[MODE]))));
+      el('dt',null,'الحفظ'),el('dd',{style:'margin:0',id:'syncNote'},SYNC_NOTE[MODE]))),
+    moveBox());
 }
 
 /* ---------- group (chapter / topic / period / section) ---------- */
@@ -510,7 +566,7 @@ async function renderPost(id){
   v.append(el('section',{class:'post-head'},
     el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة'),' / ',el('a',{href:'#g-'+org+'-'+g.key,onclick:()=>{scrollTarget=id}},groupLabel(org,g)),' / ',el('span',{class:'num'},AR(gi+1)+' من '+AR(gids.length)+(p.n>6000?' · نحو '+AR(mins(p.n))+' دقيقة':'')+(()=>{const left=gids.filter(x=>x!==id&&!isRead(x)).length;return left>0&&left<=5?' · بقي '+AR(left)+(org==='book'?' في هذا الباب':' هنا'):''})())),
     el('h1',{class:'sr',tabindex:'-1'},p.ti),
-    el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn())),
+    el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn(),shareBtn(id))),
     el('div',{class:'orn','aria-hidden':'true'},el('i')));
   {const t=$('#tools');if(t)t.remove();$('#app').append(postTools(id))}
   const art=el('article',{id:'article','data-post':id});
