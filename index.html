@@ -485,6 +485,32 @@ html.hdr .findbar{top:calc(env(safe-area-inset-top,0px) + 74px)}
 .sharepick .pick strong{color:var(--accent);font-weight:600}
 .sharepick .pick .muted{font-size:.82rem}
 .sharepick .pick:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* v42: «رحلتك» */
+.jr{margin-top:28px}
+.jr h2{font-size:1.1rem;margin:0 0 10px}
+.jr .big{font-size:1.05rem;margin:8px 0}
+.chaps{list-style:none;margin:14px 0 0;padding:0}
+.chaps a{display:grid;grid-template-columns:1.6em 1fr auto;grid-template-areas:"n t s" ". m m";gap:2px 8px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.chaps .n{grid-area:n;color:var(--muted);font-variant-numeric:tabular-nums}
+.chaps .t{grid-area:t;font-size:.95rem;min-width:0;overflow-wrap:anywhere}
+.chaps .s{grid-area:s;font-size:.8rem;color:var(--muted);white-space:nowrap}
+.chaps .s.done{color:var(--accent)}
+.chaps .meter{grid-area:m;height:4px;margin-top:4px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.fact{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.fact .l{font-size:.8rem;color:var(--muted)}
+.fact .v{font-size:1rem;font-weight:600}
+.weeks{margin:16px 0 6px}
+.weeks .bars{display:flex;gap:6px;align-items:flex-end;height:56px;direction:ltr}
+.weeks .bar{flex:1;height:100%;display:flex;align-items:flex-end;background:var(--sunk);border-radius:4px;overflow:hidden}
+.weeks .bar i{display:block;width:100%;background:var(--muted);opacity:.55;border-radius:4px 4px 0 0}
+.weeks .bar.now i{background:var(--accent);opacity:1}
+.weeks figcaption{font-size:.78rem;margin-top:6px}
+.jq{margin:34px 0 10px;padding:14px 16px;border-inline-start:3px solid var(--orn);background:var(--surface);border-radius:8px}
+.jq p{margin:0;font-family:var(--f-body);font-size:1.1rem;line-height:1.9}
+.jq cite{font-size:.8rem;color:var(--muted);font-style:normal}
+.jswitch{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.9rem;margin-top:10px}
+.jswitch input{width:20px;height:20px;accent-color:var(--accent)}
 
 </style>
 
@@ -534,6 +560,7 @@ const LS='qutoof-state-v1';
 try{const raw=ls.get(LS);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
 if(!Array.isArray(S.dirty))S.dirty=[];
 if(!S.rv)S.rv={}; // review schedule: {id:[dueTs, step]}
+if(!S.tm||typeof S.tm!=='object')S.tm={}; // v42: active reading seconds per local day {'YYYY-MM-DD':sec}
 // f = one-line takeaway (الفائدة), l = re-read later
 const bk=k=>{const b=S.books[k]||(S.books[k]={r:{},s:{},n:{},h:{},f:{},l:{}});for(const f of 'rsnhfl')if(!b[f])b[f]={};return b};
 const saveLocal=()=>ls.set(LS,JSON.stringify(S));
@@ -552,7 +579,7 @@ function remapState(alias){ // move state written under old post ids to the curr
 /* ---------- sync: local cache + private per-user db docs ---------- */
 // doc ids: <book>-rs {r,s}, <book>-n {n}, <book>-h {h}, meta {last,size,org}
 const KIND={r:'rs',s:'rs',l:'rs',n:'n',f:'n',h:'h'};
-const docData=key=>{if(key==='meta')return S.meta;if(key==='rv')return {rv:S.rv};const i=key.lastIndexOf('-');const k=key.slice(0,i),kind=key.slice(i+1);const b=bk(k);return kind==='rs'?{r:b.r,s:b.s,l:b.l}:kind==='n'?{n:b.n,f:b.f}:{h:b.h}};
+const docData=key=>{if(key==='meta')return S.meta;if(key==='tm')return {tm:S.tm};if(key==='rv')return {rv:S.rv};const i=key.lastIndexOf('-');const k=key.slice(0,i),kind=key.slice(i+1);const b=bk(k);return kind==='rs'?{r:b.r,s:b.s,l:b.l}:kind==='n'?{n:b.n,f:b.f}:{h:b.h}};
 const LOCAL_MSG='محفوظ على هذا الجهاز', SYNC_MSG='محفوظ في حسابك';
 const SYNC_NOTE={local:'تقدّمك ومحفوظاتك تُحفظ في هذا المتصفح فقط؛ اقرأ من نفس الجهاز لتجدها، ولا تمسح بيانات المتصفح.',sync:'تقدّمك ومحفوظاتك تُحفظ في حسابك على Claude، خاصّة بك وحدك، وتظهر على أي جهاز.'};
 let MODE='local', DB=null, UID=null, dbReady=false, unsub=null, writing=false, flushT=null;
@@ -581,6 +608,7 @@ function applyRemote(d){
   const id=d.id, v=d.data()||{};
   if(id==='meta'){S.meta=Object.assign({},S.meta,v);return}
   if(id==='rv'){S.rv=JSON.parse(JSON.stringify(v.rv||{}));return}
+  if(id==='tm'){const r=v.tm||{};let more=false;for(const k in r)if(typeof r[k]==='number'&&!(S.tm[k]>=r[k]))S.tm[k]=r[k];for(const k in S.tm)if(!(r[k]>=S.tm[k]))more=true;if(more)tmDirty=true;return}
   const i=id.lastIndexOf('-');const k=id.slice(0,i),kind=id.slice(i+1);
   if(!/^p[12]-\d\d$/.test(k)){ // legacy single doc per book (first version): merge once
     if(/^p[12]-\d\d$/.test(id)&&!(S.meta.mig||{})[id]){
@@ -620,6 +648,20 @@ async function startSync(){
 }
 addEventListener('pagehide',()=>{saveLocal();flush()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveLocal();flush()}});
+/* v42: honest reading time — counts only while a post is on screen and you scrolled, touched, typed or listened in the last minute */
+let actAt=0,tickAt=0,tmDirty=false,tmSaveAt=0;const postSec={};
+const dayKeyOf=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+for(const ev of ['scroll','pointerdown','keydown','touchstart','wheel','selectionchange'])(ev==='selectionchange'?document:window).addEventListener(ev,()=>{actAt=Date.now()},{passive:true,capture:true});
+setInterval(()=>{const now=Date.now(),dt=tickAt?Math.min(now-tickAt,10000):0;tickAt=now;
+  if(document.hidden||!current.startsWith('p-')||!dt)return;
+  if(now-actAt>60000&&!(typeof LX!=='undefined'&&LX.state==='speaking'))return;
+  {const id=current.slice(2),p=BYID[id];if(p){const cap=Math.max(180,3*60*mins(p.n||0));postSec[id]=(postSec[id]||0)+dt/1000;if(postSec[id]>cap)return}}  // a post left open long after it was read stops counting
+  const k=dayKeyOf(new Date());S.tm[k]=Math.round(((S.tm[k]||0)+dt/1000)*10)/10;tmDirty=true;
+  if(now-tmSaveAt>30000){tmSaveAt=now;saveLocal()}
+},5000);
+function tmCommit(){if(!tmDirty)return;tmDirty=false;markDirty('tm');flush()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)tmCommit();else{tickAt=Date.now();actAt=Date.now()}});
+addEventListener('pagehide',tmCommit);
 
 function toggle(id,f){const k=kOf(id),b=bk(k);if(b[f][id])delete b[f][id];else{b[f][id]=f==='r'?Date.now():1;if(f==='s')schedule(id)}markDirty(k+'-rs')}
 function setTake(id,text){const b=bk(kOf(id));if(text.trim()){b.f[id]=text;schedule(id)}else delete b.f[id];saveLocal()}
@@ -710,6 +752,8 @@ const scrollMem={};
 function render(){
   resetPlace();
   let h=location.hash.slice(1)||'home';
+  if(current.startsWith('p-')&&h!==current)tmCommit();
+  if(h.startsWith('p-')&&h!==current)actAt=Date.now();
   if(h.startsWith('b-')){location.replace('#g-src-'+h.slice(2));return}
   if(h==='review'&&current!=='review')reviewQueue=null;
   if(!h.startsWith('p-'))findWords=null;
@@ -722,6 +766,7 @@ function render(){
   else if(h==='search')renderSearch();
   else if(h==='review')renderReview();
   else if(h==='log')renderLog();
+  else if(h==='journey')renderJourney();
   else if(h.startsWith('fin-')){const m=h.match(/^fin-([a-z]+)-(.+)$/);if(m&&ORG[m[1]])renderFin(m[1],m[2]);else renderHome()}
   else renderHome();
   if(!h.startsWith('fin-'))finNext=null;
@@ -871,7 +916,7 @@ function moveBox(){
 }
 async function exportProgress(){
   const books={};for(const k of Object.keys(S.books))if(/^p[12]-\d\d$/.test(k))books[k]=S.books[k];
-  const data=JSON.stringify({app:'qutoof',v:2,at:Date.now(),books,rv:S.rv,size:S.meta.size||null});
+  const data=JSON.stringify({app:'qutoof',v:2,at:Date.now(),books,rv:S.rv,tm:S.tm,size:S.meta.size||null});
   const d=new Date(),name='qutoof-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';
   if(window.claude){try{const dl=claude.use&&await claude.use('downloads');if(!dl){toast('تعذّر حفظ الملف هنا؛ جرّبه من نسخة التطبيق');return}await dl.save({filename:name,data});toast('حُفظ الملف')}catch(e){const c=e&&e.code;if(c==='declined')return;toast(c==='host_unavailable'?'افتح الصفحة في المتصفح لحفظ الملف':c==='rate_limited'?'انتظر لحظة ثم حاول مرة أخرى':'تعذّر حفظ الملف')}return}
   try{const file=new File([data],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})&&(/iP(hone|ad|od)|Android/i.test(navigator.userAgent)||navigator.maxTouchPoints>1)){await navigator.share({files:[file],title:'تقدّمي في القطوف'});return}}catch(e){if(e&&e.name==='AbortError')return}
@@ -891,6 +936,7 @@ async function importProgress(file){
         if(!(id in b[f])||(f!=='h'&&!b[f][id])){b[f][id]=val;n++;dirty.add(kOf(id)+'-'+KIND[f])}
         else if(f==='r'&&val<b[f][id]){b[f][id]=val;dirty.add(kOf(id)+'-rs')}}}}
   if(d.rv&&typeof d.rv==='object')for(const oid of Object.keys(d.rv)){const id=A[oid]||oid,x=d.rv[oid];if(typeof id==='string'&&Object.prototype.hasOwnProperty.call(BYID,id)&&!S.rv[id]&&Array.isArray(x)&&x.length===2&&typeof x[0]==='number'&&typeof x[1]==='number'){S.rv[id]=x;n++;dirty.add('rv')}}
+  if(d.tm&&typeof d.tm==='object')for(const k of Object.keys(d.tm)){const x=d.tm[k];if(/^\d{4}-\d\d-\d\d$/.test(k)&&typeof x==='number'&&isFinite(x)&&x>0&&x<86400&&!(S.tm[k]>=x)){S.tm[k]=x;dirty.add('tm')}}
   for(const key of dirty){dver[key]=(dver[key]||0)+1;if(!S.dirty.includes(key))S.dirty.push(key)}
   if(dirty.size){clearTimeout(flushT);flushT=setTimeout(flush,700)}
   saveLocal();toast(n?'أُضيف من الملف: '+AR(n):'لا جديد في هذا الملف؛ كل ما فيه موجود عندك');softRefresh();
@@ -1130,13 +1176,13 @@ function renderHome(){
       el('p',null,'أهلًا بك. هنا منشورات الشيخ أحمد سالم وتعليقاته، مرتّبة كتابًا من اثني عشر بابًا يبدأ بالأصول وينتهي بالتطبيق.'),
       el('p',null,'اقرأ على مهلك؛ منشور أو اثنان في الجلسة يكفيان. وفي آخر كل منشور وقفة قصيرة تكتب فيها ما فهمته في سطر، فيبقى معك.'),
       el('p',{class:'muted'},'ما تقرؤه وتظلّله وتكتبه يُحفظ لك وحدك. ',el('a',{href:'#howto',onclick:e=>{e.preventDefault();const h=$('#howto');h&&h.scrollIntoView({block:'start'})}},'طريقة القراءة ↓'))):null,
-    fresh?null:el('div',{class:'row'},el('div',{class:'meter',role:'progressbar','aria-label':'نسبة ما قرأت','aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':Math.round(pct),'aria-valuetext':AR(Math.round(pct))+'٪، '+AR(all.rd)+' من '+AR(all.tot)},el('i',{style:'width:'+pct+'%'})),el('span',{class:'num muted'},AR(Math.round(pct))+'٪')),
-    fresh?null:el('div',{class:'overall'},
+    fresh||S.meta.quiet?null:el('div',{class:'row'},el('div',{class:'meter',role:'progressbar','aria-label':'نسبة ما قرأت','aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':Math.round(pct),'aria-valuetext':AR(Math.round(pct))+'٪، '+AR(all.rd)+' من '+AR(all.tot)},el('i',{style:'width:'+pct+'%'})),el('span',{class:'num muted'},AR(Math.round(pct))+'٪')),
+    fresh||S.meta.quiet?null:el('div',{class:'overall'},
       el('span',{class:'stat'},el('b',null,AR(all.rd)),'منشورًا قرأته'),
       el('span',{class:'stat'},el('b',null,AR(all.tot-all.rd)),'باقٍ'),
       ),
     fresh?null:(()=>{const dn=dueList().length,lg=logCounts();return el('div',{class:'row quiet'},
-      el('a',{href:'#log'},'سجل القراءة: اليوم '+AR(lg.today)+' · هذا الأسبوع '+AR(lg.week)),
+      el('a',{href:'#journey'},S.meta.quiet?'رحلتك ←':'رحلتك · '+journeyLine()),
       (()=>{const t=[[savedN,'مهم'],[hlN,'تظليل'],[notesN,'ملاحظة']].filter(x=>x[0]).map(x=>AR(x[0])+' '+x[1]).join(' · ');return t?el('a',{href:'#saved'},'المحفوظ: '+t):null})(),
       dn?el('a',{class:'iconbtn',href:'#review'},'للمراجعة اليوم: '+AR(Math.min(dn,REVIEW_PER_DAY))):null)})()));
   {const ih=installHint();if(ih)v.append(ih)}
@@ -1152,7 +1198,7 @@ function renderHome(){
   const nxt=nextUnreadAfter(org,S.meta.last);
   if(nxt){const w=where(nxt,org),g=O.groups[w.g];
     (fresh?c=>v.children[0].after(c):c=>v.append(c))(el('a',{class:'continue',href:'#p-'+nxt},
-      el('span',{class:'stack',style:'gap:2px;min-width:0'},el('span',{class:'eyebrow'},(S.meta.last?'تابع القراءة':'ابدأ القراءة')+' · '+groupLabel(org,g)),el('span',{class:'t'},BYID[nxt].ti)),
+      el('span',{class:'stack',style:'gap:2px;min-width:0'},el('span',{class:'eyebrow'},(S.meta.last?((()=>{const re=readEntries()[0];return re&&Date.now()-re[1]>4*DAY})()?'مرحبًا بعودتك · تابع من حيث توقفت':'تابع القراءة'):'ابدأ القراءة')+' · '+groupLabel(org,g)),el('span',{class:'t'},BYID[nxt].ti)),
       el('span',{class:'go'},'اقرأ ←')));}
   {const dq=dailyQuote();if(dq)v.append(dq)}
   if(!fresh)v.append(planBox(all));
@@ -1198,7 +1244,7 @@ function renderGroup(org,gkey){
   v.append(el('section',{class:'head'},
     el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة'),' / '+O.name),
     el('div',{class:'opener'},O.num?el('span',{class:'eyebrow orn-t'},O.num(g,gi).replace(/:\s*$/,'')):null,el('h1',null,g.title),el('div',{class:'orn','aria-hidden':'true'},el('i'))),
-    el('div',{class:'row'},el('div',{class:'meter','aria-hidden':'true'},el('i',{style:'width:'+(st.tot?st.rd/st.tot*100:0)+'%'})),el('span',{class:'num muted'},AR(st.rd)+' من '+AR(st.tot)+' مقروء')),
+    el('div',{class:'row'},el('div',{class:'meter','aria-hidden':'true'},el('i',{style:'width:'+(st.tot?st.rd/st.tot*100:0)+'%'})),el('span',{class:'num muted'},st.rd&&st.rd<st.tot&&st.rd>=st.tot/2?'بقي '+postsN(st.tot-st.rd):AR(st.rd)+' من '+AR(st.tot)+' مقروء')),
     el('div',{class:'row'},el('div',{class:'seg',role:'group','aria-label':'تصفية'},seg('all','الكل'),seg('unread','غير المقروء'),seg('read','المقروء'),seg('saved','المهم'),seg('later','للإعادة')),
       firstUnread?el('a',{class:'primary',href:'#p-'+firstUnread,style:'text-decoration:none'},'أول منشور لم تقرأه ←'):null),
     st.tot>40?el('form',{class:'jump',onsubmit:e=>{e.preventDefault();const n=+jumpIn.value;const id=groupIds(g)[n-1];if(id){fs.f='all';renderGroup(org,gkey);const r=view().querySelector('[data-id="'+id+'"]');if(r){r.scrollIntoView({block:'center'});r.querySelector('a').focus({preventScroll:true})}}}},el('label',{for:'jump'},'اذهب إلى رقم'),jumpIn,el('button',{class:'iconbtn',type:'submit'},'اذهب')):null));
@@ -1679,6 +1725,71 @@ function renderReview(){
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 function readEntries(){const out=[];for(const k in S.books){const r=bk(k).r;for(const id in r)if(BYID[id]&&r[id]>1e12)out.push([id,r[id]])}return out.sort((a,b)=>b[1]-a[1])}
 function logCounts(){const now=Date.now(),t=dayKey(now);let today=0,week=0;for(const [,ts] of readEntries()){if(dayKey(ts)===t)today++;if(now-ts<7*DAY)week++}return{today,week}}
+
+/* ---------- v42: «رحلتك» — your reading, on a page you open; nothing here resets or counts against you ---------- */
+const cnt=(n,one,two,few,many)=>n===1?one:n===2?two:n>=3&&n<=10?AR(n)+' '+few:AR(n)+' '+many;
+const postsN=n=>cnt(n,'منشور واحد','منشوران','منشورات','منشورًا');
+function timeWords(sec){const m=Math.round(sec/60);
+  if(m<1)return 'أقل من دقيقة';
+  if(m<90){const r=m<10?m:Math.round(m/5)*5;return 'نحو '+cnt(r,'دقيقة','دقيقتين','دقائق','دقيقة')}
+  const h=Math.round(m/60);return 'نحو '+cnt(h,'ساعة','ساعتين','ساعات','ساعة')}
+function tmSince(ts){let t=0;for(const k in S.tm){const [y,mo,d]=k.split('-').map(Number);if(new Date(y,mo-1,d).getTime()>=ts-DAY+1)t+=S.tm[k]}return t}
+function weekStart(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+1)%7));return d.getTime()} // week starts Saturday
+function monthStart(){const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1).getTime()}
+function fracWords(f){if(f<=0)return '';if(f>=1)return 'أتممت الكتاب كله';if(f<0.04)return 'في أوله';const parts=[[.1,'نحو عُشره'],[.2,'نحو خُمسه'],[.25,'نحو ربعه'],[1/3,'نحو ثلثه'],[.5,'نحو نصفه'],[2/3,'نحو ثلثيه'],[.75,'نحو ثلاثة أرباعه'],[.9,'أكثر من تسعة أعشاره']];let best=parts[0];for(const p of parts)if(Math.abs(p[0]-f)<Math.abs(best[0]-f))best=p;return best[1]}
+function journeyLine(){const ws=weekStart(),es=readEntries().filter(e=>e[1]>=ws).length,t=tmSince(ws);
+  return 'هذا الأسبوع: '+(es?postsN(es):'لا منشورات بعد')+(t>=60?' · '+timeWords(t):'')}
+function renderJourney(){
+  document.title='رحلتك';const v=view();v.replaceChildren();
+  const all=stats(LIN.book),f=all.tot?all.rd/all.tot:0,es=readEntries();
+  v.append(el('section',{class:'head'},el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة')),el('h1',null,'رحلتك'),
+    el('p',{class:'muted',style:'margin:0'},'ما قرأته وما بقي معك. لا شيء هنا يُحسب عليك، ولا يبدأ من الصفر.')));
+  // the book
+  const sec=(title,...kids)=>el('section',{class:'jr'},el('h2',null,title),...kids);
+  v.append(sec('في الكتاب',
+    el('div',{class:'row'},el('div',{class:'meter',role:'progressbar','aria-label':'ما قرأته من الكتاب','aria-valuemin':0,'aria-valuemax':all.tot,'aria-valuenow':all.rd},el('i',{style:'width:'+f*100+'%'}))),
+    el('p',{class:'big'},all.rd?AR(all.rd)+' من '+AR(all.tot)+' منشورًا'+(fracWords(f)?' — '+fracWords(f):''):'لم تعلّم منشورًا مقروءًا بعد.'),
+    el('ol',{class:'chaps',role:'list'},ORG.book.groups.map((g,gi)=>{const st=stats(groupIds(g));
+      const txt=!st.rd?'لم تبدأه':st.rd===st.tot?'✓ أتممته':st.rd<st.tot/2?'مقروء '+AR(st.rd)+' من '+AR(st.tot):'بقي '+postsN(st.tot-st.rd);
+      return el('li',null,el('a',{href:'#g-book-'+g.key},el('span',{class:'n'},AR(gi+1)),el('span',{class:'t'},g.title),el('span',{class:'s'+(st.rd===st.tot?' done':'')},txt),
+        el('span',{class:'meter','aria-hidden':'true'},el('i',{style:'width:'+(st.tot?st.rd/st.tot*100:0)+'%'}))))}))));
+  // this week / month
+  const ws=weekStart(),ms=monthStart(),wk=es.filter(e=>e[1]>=ws),mo=es.filter(e=>e[1]>=ms);
+  const days=new Set(wk.map(e=>dayKeyOf(new Date(e[1]))));for(const k in S.tm){const [y,m,d]=k.split('-').map(Number);if(new Date(y,m-1,d).getTime()>=ws&&S.tm[k]>=120)days.add(k)}
+  const tw=tmSince(ws),tmo=tmSince(ms);
+  const fact=(label,val)=>el('div',{class:'fact'},el('span',{class:'l'},label),el('span',{class:'v'},val));
+  // last 8 weeks, posts per week (quiet bars)
+  const W8=[];for(let i=7;i>=0;i--){const a=ws-i*7*DAY,b=a+7*DAY;W8.push(es.filter(e=>e[1]>=a&&e[1]<b).length)}
+  const mx=Math.max(1,...W8);
+  v.append(sec('في الأيام الأخيرة',
+    el('div',{class:'facts'},
+      fact('هذا الأسبوع',wk.length?postsN(wk.length):'لا منشورات بعد'),
+      fact('أيام القراءة هذا الأسبوع',days.size?AR(days.size)+' من ٧':'—'),
+      fact('وقت القراءة هذا الأسبوع',tw>=30?timeWords(tw):'—'),
+      fact('هذا الشهر',(mo.length?postsN(mo.length):'لا منشورات بعد')+(tmo>=60?' · '+timeWords(tmo):''))),
+    es.length?el('figure',{class:'weeks'},
+      el('div',{class:'bars',role:'img','aria-label':'المنشورات المقروءة في آخر ثمانية أسابيع: '+W8.map(AR).join('، ')},W8.map((n,i)=>el('span',{class:'bar'+(i===7?' now':''),title:AR(n)},el('i',{style:'height:'+(n/mx*100)+'%'})))),
+      el('figcaption',{class:'muted'},'آخر ثمانية أسابيع، والأخير هذا الأسبوع')):null,
+    el('p',{class:'muted'},el('a',{href:'#log'},'سجل القراءة يومًا بيوم ←'))));
+  // what stayed with you
+  let savedN=0,hlN=0,notesN=0,takeN=0;for(const k in S.books){const b=bk(k);savedN+=Object.keys(b.s).filter(i=>BYID[i]).length;notesN+=Object.keys(b.n).filter(i=>BYID[i]&&b.n[i].trim()).length;takeN+=Object.keys(b.f).filter(i=>BYID[i]&&b.f[i].trim()).length;for(const i in b.h)if(BYID[i])hlN+=hlQuotes(i).length}
+  const kept=[[takeN,cnt(takeN,'فائدة واحدة','فائدتان','فوائد','فائدة')],[hlN,cnt(hlN,'تظليل واحد','تظليلان','تظليلات','تظليلًا')],[notesN,cnt(notesN,'ملاحظة واحدة','ملاحظتان','ملاحظات','ملاحظة')],[savedN,cnt(savedN,'منشور مهم','منشوران مهمّان','منشورات مهمة','منشورًا مهمًّا')]].filter(x=>x[0]);
+  v.append(sec('ما بقي معك',
+    kept.length?el('p',{class:'big'},kept.map(x=>x[1]).join(' · ')):el('p',{class:'muted'},'ما تكتبه من فوائد وما تظلّله يجتمع هنا.'),
+    kept.length?el('p',{class:'muted'},'العبرة بما فهمته وعملت به، لا بعدد ما قرأت. ',el('a',{href:'#saved'},'افتح المحفوظ ←')):null));
+  // since the start
+  const first=es.length?es[es.length-1][1]:null,tall=tmSince(0),tk=Object.keys(S.tm).sort()[0];
+  v.append(sec('منذ بدأت',
+    el('div',{class:'facts'},
+      fact('المنشورات المقروءة',all.rd?postsN(all.rd):'—'),
+      fact('وقت القراءة',tall>=30?timeWords(tall):'—'),
+      first?fact('أول قراءة',new Date(first).toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'})):null),
+    tk&&first&&dayKeyOf(new Date(first))<tk?el('p',{class:'muted'},'يُحسب وقت القراءة منذ '+(()=>{const [y,m,d]=tk.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('ar-EG',{day:'numeric',month:'long'})})()+'، ولا يُحسب إلا والمنشور أمامك.'):el('p',{class:'muted'},'يُحسب وقت القراءة والمنشور أمامك فقط، ويتوقف حين تنصرف عنه.')));
+  v.append(el('blockquote',{class:'jq'},el('p',null,'«أحبُّ الأعمالِ إلى اللهِ أدومُها وإن قلَّ»'),el('cite',null,'متفق عليه')));
+  // home numbers switch
+  const on=!S.meta.quiet;
+  v.append(el('label',{class:'jswitch'},el('input',{type:'checkbox',checked:on||null,onchange:e=>{S.meta.quiet=!e.target.checked;markDirty('meta')}}),' أظهر الأرقام في الصفحة الرئيسية'));
+}
 function renderLog(){
   document.title='سجل القراءة';
   const v=view();v.replaceChildren();

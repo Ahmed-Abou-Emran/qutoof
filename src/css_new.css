@@ -462,3 +462,29 @@ html.hdr .findbar{top:calc(env(safe-area-inset-top,0px) + 74px)}
 .sharepick .pick strong{color:var(--accent);font-weight:600}
 .sharepick .pick .muted{font-size:.82rem}
 .sharepick .pick:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* v42: «رحلتك» */
+.jr{margin-top:28px}
+.jr h2{font-size:1.1rem;margin:0 0 10px}
+.jr .big{font-size:1.05rem;margin:8px 0}
+.chaps{list-style:none;margin:14px 0 0;padding:0}
+.chaps a{display:grid;grid-template-columns:1.6em 1fr auto;grid-template-areas:"n t s" ". m m";gap:2px 8px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.chaps .n{grid-area:n;color:var(--muted);font-variant-numeric:tabular-nums}
+.chaps .t{grid-area:t;font-size:.95rem;min-width:0;overflow-wrap:anywhere}
+.chaps .s{grid-area:s;font-size:.8rem;color:var(--muted);white-space:nowrap}
+.chaps .s.done{color:var(--accent)}
+.chaps .meter{grid-area:m;height:4px;margin-top:4px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.fact{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.fact .l{font-size:.8rem;color:var(--muted)}
+.fact .v{font-size:1rem;font-weight:600}
+.weeks{margin:16px 0 6px}
+.weeks .bars{display:flex;gap:6px;align-items:flex-end;height:56px;direction:ltr}
+.weeks .bar{flex:1;height:100%;display:flex;align-items:flex-end;background:var(--sunk);border-radius:4px;overflow:hidden}
+.weeks .bar i{display:block;width:100%;background:var(--muted);opacity:.55;border-radius:4px 4px 0 0}
+.weeks .bar.now i{background:var(--accent);opacity:1}
+.weeks figcaption{font-size:.78rem;margin-top:6px}
+.jq{margin:34px 0 10px;padding:14px 16px;border-inline-start:3px solid var(--orn);background:var(--surface);border-radius:8px}
+.jq p{margin:0;font-family:var(--f-body);font-size:1.1rem;line-height:1.9}
+.jq cite{font-size:.8rem;color:var(--muted);font-style:normal}
+.jswitch{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.9rem;margin-top:10px}
+.jswitch input{width:20px;height:20px;accent-color:var(--accent)}
