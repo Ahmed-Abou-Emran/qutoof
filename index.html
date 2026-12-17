@@ -667,7 +667,12 @@ function renderFin(org,gkey){
 let installEvt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;const h=$('#installHint');if(h)h.replaceWith(installHint()||el('span'))});
 function installHint(){
-  if(window.claude||ls.get('qutoof-install-off'))return null;
+  if(ls.get('qutoof-install-off'))return null;
+  if(window.claude){const box=el('section',{class:'install',id:'installHint'},
+      el('div',{class:'stack',style:'gap:4px;min-width:0'},el('strong',null,'على الهاتف؟'),
+        el('span',{class:'muted'},'افتح ',el('a',{href:'https://ahmed-abou-emran.github.io/qutoof/',target:'_blank',rel:'noopener'},'نسخة التطبيق'),' في متصفح الهاتف وضعها على شاشتك الرئيسية. تقدّمك فيها يُحفظ على الهاتف نفسه.')),
+      el('button',{class:'linkbtn','aria-label':'إخفاء',title:'إخفاء',onclick:()=>{ls.set('qutoof-install-off','1');box.remove()}},'✕'));
+    return box}
   if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return null;
   const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/i.test(navigator.userAgent);
   if(!installEvt&&!ios&&!android)return null;
