@@ -10,10 +10,10 @@ need={p.get('f') or p['k'] for p in ix['posts']}
 for f in need:shutil.copy(SITE+'books/'+f+'.json',OUT+'/books/')
 for d in ['img','audio']:
   for f in os.listdir(SITE+d):shutil.copy(SITE+d+'/'+f,OUT+'/'+d+'/')
-for f in ['index.json','orgs.json','ayat.json']:shutil.copy(SITE+f,OUT+'/')
+for f in ['index.json','orgs.json','ayat.json','vindex.json']:shutil.copy(SITE+f,OUT+'/')
 for f in ['icon-192.png','icon-512.png','apple-touch-icon.png','favicon-32.png']:shutil.copy(ICON+f,OUT+'/')
 page=open(SITE+'index.html').read()
-_h=hashlib.sha1((page+open(SITE+'index.json').read()+open(SITE+'ayat.json').read()).encode())
+_h=hashlib.sha1((page+open(SITE+'index.json').read()+open(SITE+'ayat.json').read()+open(SITE+'vindex.json').read()).encode())
 for f in sorted(need):_h.update(open(SITE+'books/'+f+'.json','rb').read())
 ver=_h.hexdigest()[:10]
 head='''<!doctype html>

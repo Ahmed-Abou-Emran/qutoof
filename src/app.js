@@ -132,6 +132,15 @@ setInterval(()=>{const now=Date.now(),dt=tickAt?Math.min(now-tickAt,10000):0;tic
   const k=dayKeyOf(new Date());S.tm[k]=Math.round(((S.tm[k]||0)+dt/1000)*10)/10;tmDirty=true;
   if(now-tmSaveAt>30000){tmSaveAt=now;saveLocal()}
 },5000);
+/* v43: keep the screen on while you read or listen — released after 3 minutes without a touch, or when you leave the post */
+let wakeL=null,wakeBad=false,wakeAsk=false;
+const wakeOn=()=>'wakeLock' in navigator&&!wakeBad&&S.meta.wake!==false;
+async function wakeSync(){
+  const want=wakeOn()&&!document.hidden&&current.startsWith('p-')&&(Date.now()-actAt<180000||(typeof LX!=='undefined'&&LX.state==='speaking'));
+  if(want&&!wakeL&&!wakeAsk){wakeAsk=true;try{const w=await navigator.wakeLock.request('screen');wakeL=w;w.addEventListener('release',()=>{if(wakeL===w)wakeL=null})}catch(e){if(e&&e.name==='NotAllowedError'&&!document.hidden)wakeBad=true}finally{wakeAsk=false}}
+  else if(!want&&wakeL){const w=wakeL;wakeL=null;try{await w.release()}catch(e){}}
+}
+setInterval(wakeSync,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(wakeSync,300)});
 function tmCommit(){if(!tmDirty)return;tmDirty=false;markDirty('tm');flush()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)tmCommit();else{tickAt=Date.now();actAt=Date.now()}});
 addEventListener('pagehide',tmCommit);
@@ -178,7 +187,22 @@ function removeHL(id,groups){const k=kOf(id),b=bk(k);const list=fillGroups(id,(b
 const THEMES=[['','تلقائي'],['light','ورقي'],['sepia','بنّي دافئ'],['dark','داكن']];
 function applyTheme(){const t=ls.get('qutoof-theme')||'';if(t)document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme')}
 function themeBtn(){return el('button',{class:'themebtn','aria-label':'مظهر القراءة',title:'مظهر القراءة',onclick:()=>{const t=ls.get('qutoof-theme')||'';const i=(THEMES.findIndex(x=>x[0]===t)+1)%THEMES.length;ls.set('qutoof-theme',THEMES[i][0]);applyTheme();toast('المظهر: '+THEMES[i][1])}},'◐')}
-function applySize(){document.documentElement.style.setProperty('--read-size',(S.meta.size||1.2)+'rem')}
+function applySize(){const r=document.documentElement.style;r.setProperty('--read-size',(S.meta.size||1.2)+'rem');
+  r.setProperty('--lh',String(LH[S.meta.lh]||LH.m));r.setProperty('--mwn',String(MW[S.meta.mw]||MW.m))}
+/* v43: line spacing and line width */
+const LH={s:1.75,m:1.95,l:2.25},MW={s:24,m:28,l:34};
+function layoutBox(){
+  const old=$('#layoutbox');if(old){old.remove();return}
+  const seg=(label,key,opts)=>el('div',{class:'lrow'},el('span',{class:'l'},label),el('div',{class:'seg',role:'group','aria-label':label},
+    opts.map(([v,t])=>el('button',{type:'button','aria-pressed':(S.meta[key]||'m')===v?'true':'false',onclick:e=>{S.meta[key]=v;applySize();markDirty('meta');for(const b of e.target.parentNode.children)b.setAttribute('aria-pressed',b===e.target?'true':'false')}},t))));
+  const box=el('div',{class:'layoutbox',id:'layoutbox'},
+    el('div',{class:'row',style:'justify-content:space-between;align-items:center'},el('strong',null,'تنسيق النص'),el('button',{class:'linkbtn','aria-label':'إغلاق',onclick:()=>box.remove()},'✕')),
+    seg('المسافة بين الأسطر','lh',[['s','أضيق'],['m','متوسطة'],['l','أوسع']]),
+    seg('عرض السطر','mw',[['s','أقصر'],['m','متوسط'],['l','أطول']]),
+    el('p',{class:'muted'},'عرض السطر يظهر أثره على الشاشات العريضة؛ على الهاتف يملأ النص الشاشة.'),
+    'wakeLock' in navigator&&!wakeBad?el('label',{class:'jswitch'},el('input',{type:'checkbox',checked:S.meta.wake!==false||null,onchange:e=>{S.meta.wake=e.target.checked;markDirty('meta');wakeSync()}}),' أبقِ الشاشة مضاءة وأنت تقرأ'):null);
+  const h=$('.post-head');(h||view()).append(box);box.querySelector('.seg button[aria-pressed=true]').focus();
+}
 
 const toastEl=el('div',{class:'toast',role:'status','aria-live':'polite'});
 let toastT;function toast(m){toastEl.textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>toastEl.textContent='',2200)}
@@ -227,6 +251,7 @@ function render(){
   let h=location.hash.slice(1)||'home';
   if(current.startsWith('p-')&&h!==current)tmCommit();
   if(h.startsWith('p-')&&h!==current)actAt=Date.now();
+  setTimeout(wakeSync,0);
   if(h.startsWith('b-')){location.replace('#g-src-'+h.slice(2));return}
   if(h==='review'&&current!=='review')reviewQueue=null;
   if(!h.startsWith('p-'))findWords=null;
@@ -240,6 +265,8 @@ function render(){
   else if(h==='review')renderReview();
   else if(h==='log')renderLog();
   else if(h==='journey')renderJourney();
+  else if(h==='notesdoc')renderNotesDoc();
+  else if(h==='verses')renderVerses();
   else if(h.startsWith('fin-')){const m=h.match(/^fin-([a-z]+)-(.+)$/);if(m&&ORG[m[1]])renderFin(m[1],m[2]);else renderHome()}
   else renderHome();
   if(!h.startsWith('fin-'))finNext=null;
@@ -391,9 +418,12 @@ async function exportProgress(){
   const books={};for(const k of Object.keys(S.books))if(/^p[12]-\d\d$/.test(k))books[k]=S.books[k];
   const data=JSON.stringify({app:'qutoof',v:2,at:Date.now(),books,rv:S.rv,tm:S.tm,size:S.meta.size||null});
   const d=new Date(),name='qutoof-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';
+  return saveFile(name,data,'application/json','تقدّمي في القطوف');
+}
+async function saveFile(name,data,type,title){
   if(window.claude){try{const dl=claude.use&&await claude.use('downloads');if(!dl){toast('تعذّر حفظ الملف هنا؛ جرّبه من نسخة التطبيق');return}await dl.save({filename:name,data});toast('حُفظ الملف')}catch(e){const c=e&&e.code;if(c==='declined')return;toast(c==='host_unavailable'?'افتح الصفحة في المتصفح لحفظ الملف':c==='rate_limited'?'انتظر لحظة ثم حاول مرة أخرى':'تعذّر حفظ الملف')}return}
-  try{const file=new File([data],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})&&(/iP(hone|ad|od)|Android/i.test(navigator.userAgent)||navigator.maxTouchPoints>1)){await navigator.share({files:[file],title:'تقدّمي في القطوف'});return}}catch(e){if(e&&e.name==='AbortError')return}
-  const a=el('a',{href:URL.createObjectURL(new Blob([data],{type:'application/json'})),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('حُفظ الملف');
+  try{const file=new File([data],name,{type});if(navigator.canShare&&navigator.canShare({files:[file]})&&(/iP(hone|ad|od)|Android/i.test(navigator.userAgent)||navigator.maxTouchPoints>1)){await navigator.share({files:[file],title});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=el('a',{href:URL.createObjectURL(new Blob([data],{type})),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('حُفظ الملف');
 }
 async function importProgress(file){
   let d;try{d=JSON.parse(await file.text())}catch(e){toast('هذا الملف ليس ملف تقدّم القطوف');return}
@@ -675,6 +705,7 @@ function renderHome(){
       el('span',{class:'go'},'اقرأ ←')));}
   {const dq=dailyQuote();if(dq)v.append(dq)}
   if(!fresh)v.append(planBox(all));
+  v.append(el('nav',{class:'morelinks','aria-label':'مداخل أخرى'},el('a',{href:'#verses'},'الآيات التي استشهد بها الشيخ'),fresh?null:el('a',{href:'#journey'},'رحلتك'),fresh?null:el('a',{href:'#notesdoc'},'فوائدي في صفحة واحدة')));
   const list=el('div',{class:'groups'});
   O.groups.forEach((g,gi)=>{
     const ids=groupIds(g),st=stats(ids);
@@ -812,7 +843,8 @@ function postTools(id){
 function sizeTools(){
   return el('span',{class:'size',role:'group','aria-label':'حجم الخط'},
     el('button',{'aria-label':'تصغير الخط',onclick:()=>{S.meta.size=Math.max(.95,+((S.meta.size||1.2)-.1).toFixed(2));applySize();markDirty('meta')}},'أ−'),
-    el('button',{'aria-label':'تكبير الخط',onclick:()=>{S.meta.size=Math.min(1.9,+((S.meta.size||1.2)+.1).toFixed(2));applySize();markDirty('meta')}},'أ+'));
+    el('button',{'aria-label':'تكبير الخط',onclick:()=>{S.meta.size=Math.min(1.9,+((S.meta.size||1.2)+.1).toFixed(2));applySize();markDirty('meta')}},'أ+'),
+    el('button',{'aria-label':'تنسيق النص: المسافة بين الأسطر وعرض السطر',title:'تنسيق النص',onclick:layoutBox},'¶'));
 }
 const RX_LI=/^\s*(?:[-=•*]\s|\d{1,2}\s*[-.)]|(?:أول|ثاني|ثالث|رابع|خامس|سادس|سابع)اً?[:\s-])/;
 const RX_AYAH_P=/^\s*﴿[^﴾]{8,}﴾\s*(?:\[[^\]]{0,40}\]|\([^)]{0,40}\))?[\s.،]*$/;
@@ -1050,7 +1082,7 @@ async function initListen(){
       t.onLine(e=>{if(e.id==null)return;const i=+e.id;markLine(i);const l=LX.lines[i];
         if(l&&l.audio){t.pause().catch(()=>{});playClips(l.audio,()=>{if(LX.state!=='idle'){drawLBar();t.resume().catch(()=>{})}})}});}}}}catch(e){}
 }
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!hlBar.hidden){hideBar();getSelection().removeAllRanges()}const sb=$('#sharebox');if(sb)sb.remove();{const sp=$('#sharepick');if(sp)sp.remove()}if(typeof backPill!=='undefined')backPill.hidden=true;if(LX.state!=='idle')listenStop()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!hlBar.hidden){hideBar();getSelection().removeAllRanges()}const sb=$('#sharebox');if(sb)sb.remove();{const sp=$('#sharepick');if(sp)sp.remove();const lb=$('#layoutbox');if(lb)lb.remove()}if(typeof backPill!=='undefined')backPill.hidden=true;if(LX.state!=='idle')listenStop()});
 
 /* ---------- highlighting ---------- */
 const WB=/[\s\u060C\u061B\u061F.,!?:;«»"()\[\]﴿﴾=]/;
@@ -1118,7 +1150,7 @@ function renderSaved(){
   v.append(el('section',{class:'head'},el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة')),el('h1',null,'المحفوظ'),
     el('div',{class:'seg',role:'group','aria-label':'تصفية'},fb('all','الكل'),fb('saved','المهم'),fb('later','للإعادة'),fb('notes','فوائد وتظليلات')),
     el('p',{class:'muted',style:'margin:0'},marked.length?'مرتّبة حسب أبواب الكتاب.':'لا شيء هنا بعد. اضغط ☆ على أي منشور، أو «أعد قراءته»، أو ظلّل جملة، أو اكتب فائدة أو ملاحظة تحته.'),
-    marked.length?el('div',{class:'row'},el('button',{class:'iconbtn',onclick:copyAll},'انسخ فوائدي وتظليلاتي وملاحظاتي كنص'),el('a',{class:'iconbtn',href:'#review'},'المراجعة')):null));
+    marked.length?el('div',{class:'row'},el('a',{class:'iconbtn',href:'#notesdoc'},'فوائدي في صفحة واحدة'),el('button',{class:'iconbtn',onclick:copyAll},'انسخها نصًّا'),el('a',{class:'iconbtn',href:'#review'},'المراجعة')):null));
   let lastG=-1;let box=null;
   for(const id of marked){
     const w=where(id,'book');
@@ -1143,6 +1175,40 @@ function savedText(){
     for(const q of hlQuotes(id))out.push('  «'+q+'»');
     if(note)out.push('  ملاحظتي: '+note);}
   return out.join('\n').trim();
+}
+
+/* ---------- v43: your notes as a clean document (print / PDF / file) ---------- */
+function notesData(){const out=[];
+  for(const g of ORG.book.groups){const posts=[];
+    for(const id of groupIds(g)){const t=takeOf(id).trim(),hs=hlQuotes(id),n=noteOf(id).trim();if(t||hs.length||n)posts.push({id,ti:BYID[id].ti,t,hs,n})}
+    if(posts.length)out.push({g,posts})}
+  return out}
+function notesDocNodes(){
+  const d=notesData(),date=new Date().toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'});
+  const kids=[el('h1',null,'فوائدي من القطوف'),el('p',{class:'nd-sub'},'من منشورات الشيخ أحمد سالم · '+date)];
+  if(!d.length)kids.push(el('p',null,'لم تكتب فوائد أو ملاحظات ولم تظلّل شيئًا بعد.'));
+  for(const {g,posts} of d){kids.push(el('h2',null,groupLabel('book',g)));
+    for(const p of posts)kids.push(el('section',{class:'nd-post'},el('h3',null,p.ti),
+      p.t?el('p',{class:'nd-take'},el('b',null,'الفائدة: '),p.t):null,
+      ...p.hs.map(h=>el('blockquote',null,'«'+h+'»')),
+      p.n?el('p',{class:'nd-note'},el('b',null,'ملاحظة: '),p.n):null))}
+  return kids}
+function renderNotesDoc(){
+  document.title='فوائدي من القطوف';const v=view();v.replaceChildren();
+  const canPrint=!window.claude&&typeof window.print==='function';
+  v.append(el('div',{class:'crumbs noprint'},el('a',{href:'#home'},'المكتبة'),' / ',el('a',{href:'#saved'},'المحفوظ')),
+    el('div',{class:'row noprint',style:'gap:8px;flex-wrap:wrap;margin:10px 0 18px'},
+      canPrint?el('button',{class:'listenbtn',type:'button',onclick:()=>window.print()},'اطبع أو احفظه PDF'):null,
+      el('button',{class:'listenbtn',type:'button',onclick:saveNotesDoc},'احفظه ملفًا'),
+      el('button',{class:'listenbtn',type:'button',onclick:copyAll},'انسخه نصًّا')),
+    el('article',{class:'notesdoc'},...notesDocNodes()));
+}
+function saveNotesDoc(){
+  const art=el('article',null,...notesDocNodes());
+  const css='body{font-family:"Noto Naskh Arabic","Amiri","Geeza Pro",serif;max-width:40em;margin:2em auto;padding:0 1em;line-height:1.9;color:#2B2620;background:#FBF8F1}h1{margin-bottom:0}.nd-sub{color:#8A8176;margin-top:.2em}h2{margin-top:2em;border-bottom:1px solid #ddd3c2;padding-bottom:.2em;color:#2E5B45}h3{font-size:1.05em;margin:1.4em 0 .3em}blockquote{margin:.4em 0;padding:.2em .9em;border-inline-start:3px solid #b8964f;background:#f3ecdf}.nd-note{color:#4a4339}@media print{body{background:#fff;margin:0}h3,blockquote{break-inside:avoid}}';
+  const html='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فوائدي من القطوف</title><style>'+css+'</style></head><body>'+art.innerHTML+'</body></html>';
+  const d=new Date(),name='qutoof-notes-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.html';
+  return saveFile(name,html,'text/html','فوائدي من القطوف');
 }
 function copyAll(){const t=savedText();
   const fallback=()=>{let ta=$('#copyout');if(!ta){ta=el('textarea',{id:'copyout',class:'copyout','aria-label':'النص المنسوخ',readonly:true});view().querySelector('.head').append(ta)}ta.value=t;ta.focus();ta.select();toast('حدّد النص وانسخه')};
@@ -1249,7 +1315,7 @@ function renderJourney(){
   const kept=[[takeN,cnt(takeN,'فائدة واحدة','فائدتان','فوائد','فائدة')],[hlN,cnt(hlN,'تظليل واحد','تظليلان','تظليلات','تظليلًا')],[notesN,cnt(notesN,'ملاحظة واحدة','ملاحظتان','ملاحظات','ملاحظة')],[savedN,cnt(savedN,'منشور مهم','منشوران مهمّان','منشورات مهمة','منشورًا مهمًّا')]].filter(x=>x[0]);
   v.append(sec('ما بقي معك',
     kept.length?el('p',{class:'big'},kept.map(x=>x[1]).join(' · ')):el('p',{class:'muted'},'ما تكتبه من فوائد وما تظلّله يجتمع هنا.'),
-    kept.length?el('p',{class:'muted'},'العبرة بما فهمته وعملت به، لا بعدد ما قرأت. ',el('a',{href:'#saved'},'افتح المحفوظ ←')):null));
+    kept.length?el('p',{class:'muted'},'العبرة بما فهمته وعملت به، لا بعدد ما قرأت. ',el('a',{href:'#notesdoc'},'اجمعها في صفحة واحدة ←')):null));
   // since the start
   const first=es.length?es[es.length-1][1]:null,tall=tmSince(0),tk=Object.keys(S.tm).sort()[0];
   v.append(sec('منذ بدأت',
@@ -1262,6 +1328,28 @@ function renderJourney(){
   // home numbers switch
   const on=!S.meta.quiet;
   v.append(el('label',{class:'jswitch'},el('input',{type:'checkbox',checked:on||null,onchange:e=>{S.meta.quiet=!e.target.checked;markDirty('meta')}}),' أظهر الأرقام في الصفحة الرئيسية'));
+}
+
+/* ---------- v43: the verses the Shaykh quotes, and the posts that quote each ---------- */
+let VIDX=null;
+async function renderVerses(){
+  document.title='الآيات في القطوف';const v=view();
+  if(!VIDX){v.replaceChildren(el('div',{class:'loading'},'جارٍ التحميل…'));try{VIDX=await (await fetch('vindex.json')).json()}catch(e){v.replaceChildren(el('div',{class:'empty'},'تعذّر التحميل. تحقق من الاتصال ثم أعد المحاولة.'));return}if(current!=='verses')return}
+  v.replaceChildren();
+  const refs=Object.keys(VIDX.v).filter(r=>VIDX.v[r].some(id=>BYID[id]));
+  const bySura={};for(const r of refs)(bySura[+r.slice(0,3)]||(bySura[+r.slice(0,3)]=[])).push(r);
+  const suras=Object.keys(bySura).map(Number).sort((a,b)=>a-b);
+  const nPosts=new Set(refs.flatMap(r=>VIDX.v[r])).size;
+  v.append(el('section',{class:'head'},el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة')),el('h1',null,'الآيات في القطوف'),
+    el('p',{class:'muted',style:'margin:0'},'الآيات التي استشهد بها الشيخ في منشوراته وتعليقاته: '+AR(refs.length)+' آية في '+postsN(nPosts)+'، مرتّبة بترتيب المصحف.'),
+    el('nav',{class:'suras','aria-label':'السور'},suras.map(n=>el('a',{class:'chip',href:'#verses',onclick:e=>{e.preventDefault();const t=document.getElementById('su-'+n);t&&t.scrollIntoView({block:'start'})}},VIDX.names[n].replace(/^سورة /,''))))));
+  for(const n of suras){
+    const sec=el('section',{class:'sura',id:'su-'+n},el('h2',null,VIDX.names[n]));
+    for(const r of bySura[n]){const ids=VIDX.v[r].filter(id=>BYID[id]).sort((a,b)=>where(a,'book').i-where(b,'book').i);
+      const ul=el('ul',{class:'related',role:'list'},ids.map(id=>{const w=where(id,'book');return el('li',null,el('a',{href:'#p-'+id,class:isRead(id)?'read':null},el('span',{class:'t'},BYID[id].ti),el('span',{class:'meta'},groupLabel('book',ORG.book.groups[w.g])),mineOf(id)))}));
+      sec.append(el('div',{class:'verse'},el('p',{class:'vt'},'﴿'+VIDX.t[r]+'﴾ ',el('span',{class:'vn'},'['+AR(+r.slice(3))+']')),
+        el('p',{class:'vmeta muted'},ids.length===1?'في منشور واحد':ids.length===2?'في منشورين':'في '+postsN(ids.length)),ul))}
+    v.append(sec)}
 }
 function renderLog(){
   document.title='سجل القراءة';

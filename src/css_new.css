@@ -488,3 +488,37 @@ html.hdr .findbar{top:calc(env(safe-area-inset-top,0px) + 74px)}
 .jq cite{font-size:.8rem;color:var(--muted);font-style:normal}
 .jswitch{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.9rem;margin-top:10px}
 .jswitch input{width:20px;height:20px;accent-color:var(--accent)}
+/* v43: line spacing and width */
+.text{line-height:var(--lh,1.95);max-width:calc(var(--mwn,28) * 1em)}
+main.reading{max-width:calc(var(--read-size) * var(--k) * var(--mwn,28) + 32px)}
+.layoutbox{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.layoutbox .lrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+.layoutbox .l{font-size:.88rem}
+.layoutbox .seg button{min-height:44px}
+.layoutbox p{margin:0;font-size:.8rem}
+/* v43: notes document */
+.notesdoc{max-width:40em;font-family:var(--f-body);line-height:1.9}
+.notesdoc h1{margin:0}
+.notesdoc .nd-sub{color:var(--muted);margin:.2em 0 0}
+.notesdoc h2{margin:1.8em 0 .4em;padding-bottom:.2em;border-bottom:1px solid var(--line);color:var(--accent);font-size:1.15rem}
+.notesdoc h3{font-size:1.02rem;margin:1.2em 0 .3em}
+.notesdoc blockquote{margin:.4em 0;padding:.2em .9em;border-inline-start:3px solid var(--orn);background:var(--surface);border-radius:6px;overflow-wrap:anywhere}
+.notesdoc p{margin:.3em 0;overflow-wrap:anywhere}
+@media print{
+  .bar,.abar,#tools,.noprint,.toast,.backpill,.prog,body::before{display:none!important}
+  html,body{background:#fff!important;color:#000!important}
+  .notesdoc h3,.notesdoc blockquote{break-inside:avoid}
+}
+/* v43: verses index + more links */
+.suras{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.sura{margin-top:26px}
+.sura h2{font-size:1.15rem;color:var(--accent);margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.verse{padding:12px 0 4px}
+.verse .vt{margin:0;font-family:var(--f-body);font-size:calc(var(--read-size) * .95);line-height:2.1;overflow-wrap:anywhere}
+.verse .vn{font-size:.8em;color:var(--muted)}
+.verse .vmeta{margin:2px 0 0;font-size:.8rem}
+.verse .related a{padding:8px 0}
+.morelinks{display:flex;flex-wrap:wrap;gap:8px 16px;margin:18px 0 0;font-size:.9rem}
+.morelinks a{color:var(--accent);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.suras{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin;margin-inline:-4px;padding-inline:4px}
+.suras a.chip{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;text-decoration:none;color:var(--ink);white-space:nowrap;box-sizing:border-box}
