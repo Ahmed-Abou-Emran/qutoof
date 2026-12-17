@@ -522,3 +522,22 @@ main.reading{max-width:calc(var(--read-size) * var(--k) * var(--mwn,28) + 32px)}
 .morelinks a{color:var(--accent);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 .suras{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin;margin-inline:-4px;padding-inline:4px}
 .suras a.chip{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;text-decoration:none;color:var(--ink);white-space:nowrap;box-sizing:border-box}
+/* v44: snapshot view */
+html.snapping,html.snapping body{overflow:hidden}
+.snapview{position:fixed;inset:0;z-index:60;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.snapin{box-sizing:border-box;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env(safe-area-inset-bottom,0px) + 10px);font-family:var(--f-body);line-height:1.75;color:var(--ink);max-width:46em;margin-inline:auto}
+.snapin .text{font-size:1em!important;line-height:inherit!important;max-width:none!important}
+.snapin .text p{margin:0 0 .45em}
+.snapin .text p.ayah-p{margin:.5em 0;padding:.3em .6em}
+.snapin .orn{margin:.4em auto}
+.snapin img{max-width:100%;height:auto;max-height:40vh;display:block;margin:.4em auto}
+.snapin section.block{margin:.6em 0 0;padding:.4em .7em;border-radius:8px}
+.snapin section.block .lab{font-size:.8em}
+.snapin .snapsig{margin:.5em 0 0;font-size:.78em;color:var(--muted);text-align:end}
+.snapbar{position:fixed;inset-inline:0;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);margin-inline:auto;width:max-content;max-width:calc(100% - 20px);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 6px 24px rgb(0 0 0 / .18);transition:opacity .2s,transform .2s}
+.snapbar.gone{opacity:0;transform:translateY(20px);pointer-events:none}
+.snapbar button{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:.85rem}
+.snapbar button[aria-pressed="true"]{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+.snapbar .snapnote{flex-basis:100%;text-align:center;font-size:.78rem;color:var(--muted)}
+.snapbar .snapnote:empty{display:none}
+@media (prefers-reduced-motion:reduce){.snapbar{transition:none}}

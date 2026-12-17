@@ -545,6 +545,25 @@ main.reading{max-width:calc(var(--read-size) * var(--k) * var(--mwn,28) + 32px)}
 .morelinks a{color:var(--accent);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 .suras{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin;margin-inline:-4px;padding-inline:4px}
 .suras a.chip{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;text-decoration:none;color:var(--ink);white-space:nowrap;box-sizing:border-box}
+/* v44: snapshot view */
+html.snapping,html.snapping body{overflow:hidden}
+.snapview{position:fixed;inset:0;z-index:60;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.snapin{box-sizing:border-box;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env(safe-area-inset-bottom,0px) + 10px);font-family:var(--f-body);line-height:1.75;color:var(--ink);max-width:46em;margin-inline:auto}
+.snapin .text{font-size:1em!important;line-height:inherit!important;max-width:none!important}
+.snapin .text p{margin:0 0 .45em}
+.snapin .text p.ayah-p{margin:.5em 0;padding:.3em .6em}
+.snapin .orn{margin:.4em auto}
+.snapin img{max-width:100%;height:auto;max-height:40vh;display:block;margin:.4em auto}
+.snapin section.block{margin:.6em 0 0;padding:.4em .7em;border-radius:8px}
+.snapin section.block .lab{font-size:.8em}
+.snapin .snapsig{margin:.5em 0 0;font-size:.78em;color:var(--muted);text-align:end}
+.snapbar{position:fixed;inset-inline:0;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);margin-inline:auto;width:max-content;max-width:calc(100% - 20px);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 6px 24px rgb(0 0 0 / .18);transition:opacity .2s,transform .2s}
+.snapbar.gone{opacity:0;transform:translateY(20px);pointer-events:none}
+.snapbar button{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:.85rem}
+.snapbar button[aria-pressed="true"]{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+.snapbar .snapnote{flex-basis:100%;text-align:center;font-size:.78rem;color:var(--muted)}
+.snapbar .snapnote:empty{display:none}
+@media (prefers-reduced-motion:reduce){.snapbar{transition:none}}
 
 </style>
 
@@ -817,6 +836,7 @@ function render(){
   if(h==='review'&&current!=='review')reviewQueue=null;
   if(!h.startsWith('p-'))findWords=null;
   if(h!==current)listenStop();
+  {const sv=$('#snapview');if(sv){sv.remove();document.documentElement.classList.remove('snapping')}}
   current=h;hideBar();{const hd=$('.bar');hd.classList.toggle('peek',h.startsWith('p-'));hd.classList.remove('hid');document.documentElement.classList.remove('hdr')}view().classList.toggle('reading',h.startsWith('p-'));{const t=$('#tools');if(t)t.remove()}progEl.hidden=true;
   $('#savedLink').toggleAttribute('aria-current',h==='saved');if(h==='saved')$('#savedLink').setAttribute('aria-current','page');
   if(h.startsWith('g-')){const m=h.match(/^g-([a-z]+)-(.+)$/);if(m&&ORG[m[1]]){renderGroup(m[1],m[2])}else renderHome()}
@@ -922,6 +942,40 @@ function shareText(id){
   let first='';if(post)for(const b of post.b){for(const l of b.p){if(l.charCodeAt(0)!==0&&l.trim().length>20){first=l.trim();break}}if(first)break}
   first=first||p.ti;return first.length>220?first.slice(0,first.lastIndexOf(' ',220)>120?first.lastIndexOf(' ',220):220)+'…':first;
 }
+
+/* ---------- v44: «لقطة» — the post alone on one clean screen, text shrunk to fit, for a screenshot ---------- */
+function snapView(id){
+  const art=$('#article');if(!art)return;
+  const hasC=!!art.querySelector(':scope > section.block');
+  let withC=false,F=0,manual=false,hideT=null;
+  const inner=el('div',{class:'snapin'});
+  const bar=el('div',{class:'snapbar',role:'toolbar','aria-label':'أدوات اللقطة'});
+  const ov=el('div',{class:'snapview',id:'snapview',role:'dialog','aria-modal':'true','aria-label':'المنشور في شاشة واحدة'},inner,bar);
+  const note=el('span',{class:'snapnote'});
+  const fill=()=>{inner.replaceChildren(...[...art.children].filter(c=>withC||!c.matches('section.block')).map(c=>c.cloneNode(true)),
+    el('p',{class:'snapsig'},'— الشيخ أحمد سالم · القطوف'))};
+  const avail=()=>(window.visualViewport?visualViewport.height:innerHeight);
+  const fits=(f,h)=>{inner.style.fontSize=f+'px';return inner.scrollHeight<=h};
+  function fit(){manual=false;const H=avail();let lo=10,hi=30;
+    if(!fits(lo,H)){fits(12,H);const n=Math.ceil(inner.scrollHeight/H);let a=12,b=30;for(let k=0;k<14;k++){const m=(a+b)/2;if(fits(m,n*H))a=m;else b=m}F=Math.floor(a*4)/4;inner.style.fontSize=F+'px';
+      note.textContent=n<=4?'المنشور أطول من شاشة: مرّر وخذ '+cnt(n,'لقطة','لقطتين','لقطات','لقطة'):'المنشور طويل ('+cnt(n,'شاشة','شاشتان','شاشات','شاشة')+')؛ مشاركته نصًّا من «شارك ← المنشور كاملًا» أنسب';return}
+    for(let k=0;k<14;k++){const m=(lo+hi)/2;if(fits(m,H))lo=m;else hi=m}F=Math.floor(lo*4)/4;inner.style.fontSize=F+'px';note.textContent=F<13?'صغّرنا الخط ليتّسع المنشور كله':'المنشور كله في شاشة واحدة'}
+  const show=()=>{bar.classList.remove('gone');clearTimeout(hideT);hideT=setTimeout(()=>bar.classList.add('gone'),3500)};
+  const size=d=>{manual=true;F=Math.max(8,Math.min(40,F+d));inner.style.fontSize=F+'px';note.textContent='';show()};
+  const close=()=>{clearTimeout(hideT);ov.remove();document.documentElement.classList.remove('snapping');removeEventListener('resize',onRs);const b=$('.snapbtn');b&&b.focus()};
+  const onRs=()=>{if(!manual)fit()};
+  bar.append(el('button',{type:'button','aria-label':'تصغير الخط',onclick:e=>{e.stopPropagation();size(-1)}},'أ−'),
+    el('button',{type:'button','aria-label':'تكبير الخط',onclick:e=>{e.stopPropagation();size(1)}},'أ+'),
+    el('button',{type:'button',onclick:e=>{e.stopPropagation();fit();show()}},'ملء الشاشة'),
+    hasC?el('button',{type:'button','aria-pressed':'false',onclick:e=>{e.stopPropagation();withC=!withC;e.currentTarget.setAttribute('aria-pressed',String(withC));fill();fit();show()}},'مع التعليقات'):null,
+    el('button',{type:'button','aria-label':'خروج',class:'x',onclick:e=>{e.stopPropagation();close()}},'✕'),note);
+  ov.addEventListener('click',()=>{bar.classList.contains('gone')?show():bar.classList.add('gone')});
+  ov.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+  document.documentElement.classList.add('snapping');document.body.append(ov);fill();fit();
+  addEventListener('resize',onRs);
+  note.textContent=(note.textContent?note.textContent+' · ':'')+'الأزرار تختفي وحدها، واضغط على النص لإظهارها';show();bar.querySelector('button').focus({preventScroll:true});
+}
+function snapBtn(id){return el('button',{class:'listenbtn snapbtn',type:'button',title:'المنشور كله في شاشة واحدة للقطة الشاشة','aria-label':'لقطة: المنشور كله في شاشة واحدة',onclick:()=>snapView(id)},'لقطة')}
 function shareBtn(id){return el('button',{class:'listenbtn sharebtn',type:'button','aria-label':'شارك المنشور',title:'شارك',onclick:()=>sharePost(id)},'شارك')}
 /* v40: share an excerpt, the whole post with the Shaykh's comments, or everything with followers' questions and his replies */
 function qaCount(post){let q=0,r=0;if(post)for(const b of post.b){if(b.t==='follower')q++;else if(b.t==='reply')r++}return {q,r}}
@@ -1480,7 +1534,7 @@ async function renderPost(id){
   v.append(el('section',{class:'post-head'},
     el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة'),' / ',el('a',{href:'#g-'+org+'-'+g.key,onclick:()=>{scrollTarget=id}},groupLabel(org,g)),' / ',el('span',{class:'num'},AR(gi+1)+' من '+AR(gids.length)+(p.n>6000?' · نحو '+AR(mins(p.n))+' دقيقة':'')+(()=>{const left=gids.filter(x=>x!==id&&!isRead(x)).length;return left>0&&left<=5?' · بقي '+AR(left)+(org==='book'?' في هذا الباب':' هنا'):''})())),
     el('h1',{class:'sr',tabindex:'-1'},p.ti),
-    el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn(),shareBtn(id))),
+    el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn(),shareBtn(id),snapBtn(id))),
     el('div',{class:'orn','aria-hidden':'true'},el('i')));
   {const t=$('#tools');if(t)t.remove();$('#app').append(postTools(id))}
   const art=el('article',{id:'article','data-post':id});

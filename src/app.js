@@ -256,6 +256,7 @@ function render(){
   if(h==='review'&&current!=='review')reviewQueue=null;
   if(!h.startsWith('p-'))findWords=null;
   if(h!==current)listenStop();
+  {const sv=$('#snapview');if(sv){sv.remove();document.documentElement.classList.remove('snapping')}}
   current=h;hideBar();{const hd=$('.bar');hd.classList.toggle('peek',h.startsWith('p-'));hd.classList.remove('hid');document.documentElement.classList.remove('hdr')}view().classList.toggle('reading',h.startsWith('p-'));{const t=$('#tools');if(t)t.remove()}progEl.hidden=true;
   $('#savedLink').toggleAttribute('aria-current',h==='saved');if(h==='saved')$('#savedLink').setAttribute('aria-current','page');
   if(h.startsWith('g-')){const m=h.match(/^g-([a-z]+)-(.+)$/);if(m&&ORG[m[1]]){renderGroup(m[1],m[2])}else renderHome()}
@@ -361,6 +362,40 @@ function shareText(id){
   let first='';if(post)for(const b of post.b){for(const l of b.p){if(l.charCodeAt(0)!==0&&l.trim().length>20){first=l.trim();break}}if(first)break}
   first=first||p.ti;return first.length>220?first.slice(0,first.lastIndexOf(' ',220)>120?first.lastIndexOf(' ',220):220)+'…':first;
 }
+
+/* ---------- v44: «لقطة» — the post alone on one clean screen, text shrunk to fit, for a screenshot ---------- */
+function snapView(id){
+  const art=$('#article');if(!art)return;
+  const hasC=!!art.querySelector(':scope > section.block');
+  let withC=false,F=0,manual=false,hideT=null;
+  const inner=el('div',{class:'snapin'});
+  const bar=el('div',{class:'snapbar',role:'toolbar','aria-label':'أدوات اللقطة'});
+  const ov=el('div',{class:'snapview',id:'snapview',role:'dialog','aria-modal':'true','aria-label':'المنشور في شاشة واحدة'},inner,bar);
+  const note=el('span',{class:'snapnote'});
+  const fill=()=>{inner.replaceChildren(...[...art.children].filter(c=>withC||!c.matches('section.block')).map(c=>c.cloneNode(true)),
+    el('p',{class:'snapsig'},'— الشيخ أحمد سالم · القطوف'))};
+  const avail=()=>(window.visualViewport?visualViewport.height:innerHeight);
+  const fits=(f,h)=>{inner.style.fontSize=f+'px';return inner.scrollHeight<=h};
+  function fit(){manual=false;const H=avail();let lo=10,hi=30;
+    if(!fits(lo,H)){fits(12,H);const n=Math.ceil(inner.scrollHeight/H);let a=12,b=30;for(let k=0;k<14;k++){const m=(a+b)/2;if(fits(m,n*H))a=m;else b=m}F=Math.floor(a*4)/4;inner.style.fontSize=F+'px';
+      note.textContent=n<=4?'المنشور أطول من شاشة: مرّر وخذ '+cnt(n,'لقطة','لقطتين','لقطات','لقطة'):'المنشور طويل ('+cnt(n,'شاشة','شاشتان','شاشات','شاشة')+')؛ مشاركته نصًّا من «شارك ← المنشور كاملًا» أنسب';return}
+    for(let k=0;k<14;k++){const m=(lo+hi)/2;if(fits(m,H))lo=m;else hi=m}F=Math.floor(lo*4)/4;inner.style.fontSize=F+'px';note.textContent=F<13?'صغّرنا الخط ليتّسع المنشور كله':'المنشور كله في شاشة واحدة'}
+  const show=()=>{bar.classList.remove('gone');clearTimeout(hideT);hideT=setTimeout(()=>bar.classList.add('gone'),3500)};
+  const size=d=>{manual=true;F=Math.max(8,Math.min(40,F+d));inner.style.fontSize=F+'px';note.textContent='';show()};
+  const close=()=>{clearTimeout(hideT);ov.remove();document.documentElement.classList.remove('snapping');removeEventListener('resize',onRs);const b=$('.snapbtn');b&&b.focus()};
+  const onRs=()=>{if(!manual)fit()};
+  bar.append(el('button',{type:'button','aria-label':'تصغير الخط',onclick:e=>{e.stopPropagation();size(-1)}},'أ−'),
+    el('button',{type:'button','aria-label':'تكبير الخط',onclick:e=>{e.stopPropagation();size(1)}},'أ+'),
+    el('button',{type:'button',onclick:e=>{e.stopPropagation();fit();show()}},'ملء الشاشة'),
+    hasC?el('button',{type:'button','aria-pressed':'false',onclick:e=>{e.stopPropagation();withC=!withC;e.currentTarget.setAttribute('aria-pressed',String(withC));fill();fit();show()}},'مع التعليقات'):null,
+    el('button',{type:'button','aria-label':'خروج',class:'x',onclick:e=>{e.stopPropagation();close()}},'✕'),note);
+  ov.addEventListener('click',()=>{bar.classList.contains('gone')?show():bar.classList.add('gone')});
+  ov.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+  document.documentElement.classList.add('snapping');document.body.append(ov);fill();fit();
+  addEventListener('resize',onRs);
+  note.textContent=(note.textContent?note.textContent+' · ':'')+'الأزرار تختفي وحدها، واضغط على النص لإظهارها';show();bar.querySelector('button').focus({preventScroll:true});
+}
+function snapBtn(id){return el('button',{class:'listenbtn snapbtn',type:'button',title:'المنشور كله في شاشة واحدة للقطة الشاشة','aria-label':'لقطة: المنشور كله في شاشة واحدة',onclick:()=>snapView(id)},'لقطة')}
 function shareBtn(id){return el('button',{class:'listenbtn sharebtn',type:'button','aria-label':'شارك المنشور',title:'شارك',onclick:()=>sharePost(id)},'شارك')}
 /* v40: share an excerpt, the whole post with the Shaykh's comments, or everything with followers' questions and his replies */
 function qaCount(post){let q=0,r=0;if(post)for(const b of post.b){if(b.t==='follower')q++;else if(b.t==='reply')r++}return {q,r}}
@@ -919,7 +954,7 @@ async function renderPost(id){
   v.append(el('section',{class:'post-head'},
     el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة'),' / ',el('a',{href:'#g-'+org+'-'+g.key,onclick:()=>{scrollTarget=id}},groupLabel(org,g)),' / ',el('span',{class:'num'},AR(gi+1)+' من '+AR(gids.length)+(p.n>6000?' · نحو '+AR(mins(p.n))+' دقيقة':'')+(()=>{const left=gids.filter(x=>x!==id&&!isRead(x)).length;return left>0&&left<=5?' · بقي '+AR(left)+(org==='book'?' في هذا الباب':' هنا'):''})())),
     el('h1',{class:'sr',tabindex:'-1'},p.ti),
-    el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn(),shareBtn(id))),
+    el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn(),shareBtn(id),snapBtn(id))),
     el('div',{class:'orn','aria-hidden':'true'},el('i')));
   {const t=$('#tools');if(t)t.remove();$('#app').append(postTools(id))}
   const art=el('article',{id:'article','data-post':id});
