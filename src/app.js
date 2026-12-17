@@ -228,10 +228,11 @@ function render(){
   firstRender=false;
   if(!h.startsWith('p-'))scrollTo(0,scrollMem[h]||0);
 }
-addEventListener('hashchange',e=>{try{scrollMem[new URL(e.oldURL).hash.slice(1)||'home']=scrollY}catch(_){}render()});
+addEventListener('hashchange',e=>{try{scrollMem[new URL(e.oldURL).hash.slice(1)||'home']=scrollY}catch(_){}navUpdate();render()});
 /* v37: back — in the header, and an edge swipe in the installed iPhone app (no browser back there) */
 const navStack=[location.hash.slice(1)||'home'];
-addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'home';if(navStack[navStack.length-2]===h)navStack.pop();else if(navStack[navStack.length-1]!==h)navStack.push(h);syncBack()});
+let navBack=false;
+function navUpdate(){const h=location.hash.slice(1)||'home';navBack=false;if(navStack[navStack.length-2]===h){navStack.pop();navBack=true}else if(navStack[navStack.length-1]!==h)navStack.push(h);syncBack()}
 function parentOf(h){
   if(h.startsWith('p-')){const id=h.slice(2);if(BYID[id]){try{const org=curOrg(),w=where(id,org);if(w)return 'g-'+org+'-'+ORG[org].groups[w.g].key}catch(_){}}return 'home'}
   if(h==='review')return 'saved';
@@ -854,6 +855,11 @@ async function renderPost(id){
     for(const r of rel){const rw=where(r,org);ul.append(el('li',null,el('a',{href:'#p-'+r},el('span',{class:'t'},BYID[r].ti),el('span',{class:'meta'},groupLabel(org,O.groups[rw.g])+(isRead(r)?' · قرأته':'')))))}
     v.append(el('section',{class:'relbox'},el('h2',null,'في المعنى نفسه'),ul))}}
   const lin=LIN[org],prev=lin[w.i-1],next=lin[w.i+1];
+  /* v38: came here from another post (related, see-also, a link) — a plain way back to it, at the top and the end */
+  {const ph=navStack[navStack.length-2]||'',pid=ph.slice(2);
+   if(ph.startsWith('p-')&&BYID[pid]&&pid!==id&&pid!==prev&&pid!==next){
+     const mk=()=>el('a',{class:'cameback',href:'#'+ph,onclick:e=>{e.preventDefault();history.back()}},el('span',{'aria-hidden':'true'},'↩ '),'عُد إلى: ',el('span',{class:'t'},BYID[pid].ti.slice(0,70)));
+     v.querySelector('.post-head').after(mk());v.append(mk())}}
   const nextLabel=next&&where(next,org).g!==w.g?'الباب التالي ←':'التالي ←';
   v.append(el('nav',{class:'nav','aria-label':'التنقل بين المنشورات'},
     el('a',{class:'prev',href:prev?'#p-'+prev:'#','aria-disabled':prev?'false':'true'},'→ السابق'),
@@ -862,7 +868,7 @@ async function renderPost(id){
   document.documentElement.style.setProperty('--rp',0);
   let found=false;if(findWords){const ws=findWords;findWords=null;found=showFinds(v,art,ws)}
   const rp=readPos[id],f=typeof rp==='number'?rp:rp&&rp.f;
-  if(found);else if(f>0.03&&f<0.97&&!isRead(id)){requestAnimationFrame(()=>{const p=rp&&rp.i!=null&&art.querySelectorAll('p')[rp.i];if(p)p.scrollIntoView({block:'start'});else scrollTo(0,f*(document.documentElement.scrollHeight-innerHeight));toast('تابعت من حيث توقفت')})}else scrollTo(0,0);
+  if(found);else if(navBack&&scrollMem['p-'+id]>0){const y=scrollMem['p-'+id];requestAnimationFrame(()=>scrollTo(0,y))}else if(f>0.03&&f<0.97&&!isRead(id)){requestAnimationFrame(()=>{const p=rp&&rp.i!=null&&art.querySelectorAll('p')[rp.i];if(p)p.scrollIntoView({block:'start'});else scrollTo(0,f*(document.documentElement.scrollHeight-innerHeight));toast('تابعت من حيث توقفت')})}else scrollTo(0,0);
   if(!firstRender){const h1=v.querySelector('h1');h1&&h1.focus({preventScroll:true})}
   if(next&&!POSTS[next])loadBook(fOf(next)).catch(()=>{});
   resetPlace();const here=current;setTimeout(()=>{if(current===here){anchorFor=here;anchorY=found?null:scrollY;if(found)anchorFor=null}},1200);

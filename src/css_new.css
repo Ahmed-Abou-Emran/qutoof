@@ -447,3 +447,7 @@ html.hdr .backpill{top:calc(env(safe-area-inset-top,0px) + 76px)}
 html.hdr .findbar{top:calc(env(safe-area-inset-top,0px) + 74px)}
 @media (prefers-reduced-motion:reduce){.bar.peek{transition:none}}
 @supports (overflow:clip){html,body{overflow-x:clip}}
+/* v38: back to the post you came from */
+.cameback{display:flex;gap:4px;align-items:baseline;margin:0 0 16px;padding:10px 14px;min-height:44px;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--accent);text-decoration:none;font-size:.9rem;line-height:1.6}
+.cameback .t{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.nav+.cameback,.cameback:last-child{margin:16px 0 0}
