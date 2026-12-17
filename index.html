@@ -413,6 +413,19 @@ button.chip,a.chip{min-height:44px}
 #scount .linkbtn{color:var(--accent);text-decoration:underline;padding:10px 4px}
 @media (max-width:400px){.bar .wrap{flex-wrap:nowrap;gap:8px}.search{flex:1;min-width:0}#savedLink{padding:6px 10px}}
 
+/* v30 */
+.abar{transition:transform .22s ease}
+.abar.away{transform:translateY(calc(100% - 4px))}
+@media (prefers-reduced-motion:reduce){.abar{transition:none}}
+.mytake{margin:0 0 18px;padding:10px 14px;border-inline-start:3px solid var(--orn);background:var(--surface);border-radius:8px;font-family:var(--f-body);font-size:1rem;line-height:1.8;overflow-wrap:anywhere}
+.mytake .lab{color:var(--accent);font-weight:600}
+.relbox{margin-top:26px}
+.relbox h2{font-size:1.05rem;margin-bottom:6px}
+.related{list-style:none;margin:0;padding:0}
+.related a{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.related .t{font-family:var(--f-body);font-size:1rem;line-height:1.7;overflow-wrap:anywhere}
+.related .meta{font-size:.8rem;color:var(--muted)}
+
 </style>
 
 <div id="app" dir="rtl" lang="ar">
@@ -798,6 +811,12 @@ async function downloadAll(btn,msg){
   }finally{offBusy=false;if(!btn.hidden)btn.disabled=false}
 }
 
+/* ---------- v30: related posts (shared hashtags, other chapters) ---------- */
+function relatedTo(id,org,gi){
+  const tg=new Set((BYID[id].tags||[]).filter(t=>!TAG_STOP.has(t)));if(!tg.size)return [];
+  const out=[];for(const q of IDX.posts){if(q.id===id)continue;const n=(q.tags||[]).filter(t=>tg.has(t)).length;if(!n)continue;const qw=where(q.id,org);if(!qw||qw.g===gi)continue;out.push([q.id,n,isRead(q.id)?1:0,qw.i])}
+  out.sort((a,b)=>b[1]-a[1]||a[2]-b[2]||a[3]-b[3]);return out.slice(0,3).map(x=>x[0]);
+}
 /* ---------- home ---------- */
 function nextUnreadAfter(org,id){const lin=LIN[org];let i=id&&WHERE[org][id]?WHERE[org][id].i:-1;for(let j=i+1;j<lin.length;j++)if(!isRead(lin[j]))return lin[j];for(let j=0;j<=i&&j<lin.length;j++)if(!isRead(lin[j]))return lin[j];return null}
 function renderHome(){
@@ -1013,10 +1032,14 @@ addEventListener('scroll',()=>{
   if(!current.startsWith('p-'))return;const art=$('#article');if(!art)return;
   const max=document.documentElement.scrollHeight-innerHeight;const f=max>0?Math.min(1,scrollY/max):1;
   document.documentElement.style.setProperty('--rp',f);
+  {const dy=scrollY-lastY;const bar=$('#tools');
+   if(bar){if(dy>12&&scrollY>160&&f<0.96&&LX.state==='idle'&&hlBar.hidden)bar.classList.add('away');else if(dy<-8||f>=0.96)bar.classList.remove('away')}
+   if(Math.abs(dy)>8)lastY=scrollY}
   const id=current.slice(2);clearTimeout(posT);posT=setTimeout(()=>{if(current!=='p-'+id||!(BYID[id]&&BYID[id].n>4000))return;
     const ps=art.querySelectorAll('p');let i=0;for(;i<ps.length;i++)if(ps[i].getBoundingClientRect().bottom>8)break;
     readPos[id]={i,f};ls.set('qutoof-pos',JSON.stringify(readPos))},400);
 },{passive:true});
+let lastY=0;
 async function renderPost(id){
   const p=BYID[id];if(!p)return renderHome();
   const org=curOrg(),O=ORG[org],w=where(id,org),g=O.groups[w.g];
@@ -1044,6 +1067,7 @@ async function renderPost(id){
     });
     if(b.t==='post')art.append(txt);else art.append(el('section',{class:'block '+b.t},el('div',{class:'lab'},LABEL[b.t]),txt));
   });
+  if(takeOf(id))v.insertBefore(el('p',{class:'mytake'},el('span',{class:'lab'},'فائدتك: '),takeOf(id)),art.parentNode===v?art:null);
   v.append(art);
   const tags=p.tags.filter(t=>!TAG_STOP.has(t)&&ORG.tags&&ORG.tags.groups.some(gg=>gg.title===t));
   if(tags.length)v.append(el('div',{class:'tags'},tags.map(t=>{const gg=ORG.tags.groups.find(x=>x.title===t);return el('a',{href:'#g-tags-'+gg.key},'#'+t.replace(/_/g,' '))})));
@@ -1052,6 +1076,9 @@ async function renderPost(id){
   ta.value=noteOf(id);
   v.append(reflectCard(id,p,org,g));
   v.append(el('div',{class:'note'},el('label',{for:'note-'+id},'ملاحظة أو سؤال (اختياري)'),ta));
+  {const rel=relatedTo(id,org,w.g);if(rel.length){const ul=el('ul',{class:'related',role:'list'});
+    for(const r of rel){const rw=where(r,org);ul.append(el('li',null,el('a',{href:'#p-'+r},el('span',{class:'t'},BYID[r].ti),el('span',{class:'meta'},groupLabel(org,O.groups[rw.g])+(isRead(r)?' · قرأته':'')))))}
+    v.append(el('section',{class:'relbox'},el('h2',null,'في المعنى نفسه'),ul))}}
   const lin=LIN[org],prev=lin[w.i-1],next=lin[w.i+1];
   const nextLabel=next&&where(next,org).g!==w.g?'الباب التالي ←':'التالي ←';
   v.append(el('nav',{class:'nav','aria-label':'التنقل بين المنشورات'},
