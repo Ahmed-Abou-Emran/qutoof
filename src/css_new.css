@@ -402,3 +402,7 @@ button.chip,a.chip{min-height:44px}
 .related a{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
 .related .t{font-family:var(--f-body);font-size:1rem;line-height:1.7;overflow-wrap:anywhere}
 .related .meta{font-size:.8rem;color:var(--muted)}
+
+/* v31 follow-along sentence */
+.text p.speaking.sent{background:none;box-shadow:none}
+::highlight(lx){background-color:var(--star-soft);color:inherit}

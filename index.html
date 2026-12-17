@@ -426,6 +426,10 @@ button.chip,a.chip{min-height:44px}
 .related .t{font-family:var(--f-body);font-size:1rem;line-height:1.7;overflow-wrap:anywhere}
 .related .meta{font-size:.8rem;color:var(--muted)}
 
+/* v31 follow-along sentence */
+.text p.speaking.sent{background:none;box-shadow:none}
+::highlight(lx){background-color:var(--star-soft);color:inherit}
+
 </style>
 
 <div id="app" dir="rtl" lang="ar">
@@ -817,6 +821,146 @@ function relatedTo(id,org,gi){
   const out=[];for(const q of IDX.posts){if(q.id===id)continue;const n=(q.tags||[]).filter(t=>tg.has(t)).length;if(!n)continue;const qw=where(q.id,org);if(!qw||qw.g===gi)continue;out.push([q.id,n,isRead(q.id)?1:0,qw.i])}
   out.sort((a,b)=>b[1]-a[1]||a[2]-b[2]||a[3]-b[3]);return out.slice(0,3).map(x=>x[0]);
 }
+async function quoteCard({ quote, source, url }) {
+  const W = 1080, H = 1350, M = 96, CW = W - 2 * M;
+  const PAPER = '#F7F2E8', INK = '#2B2620', ACCENT = '#2E5B45', GOLD = '#7E6026', MUTED = '#8A8176';
+  const QF = '"Noto Naskh Arabic", "Amiri", "Geeza Pro", serif';
+  const SF = '"Reem Kufi", "IBM Plex Sans Arabic", "Geeza Pro", sans-serif';
+  const UF = '"IBM Plex Sans Arabic", system-ui, sans-serif';
+  const MAX = 64, MIN = 34, LH = 1.9;
+  quote = String(quote || '').replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  source = String(source || '').trim();
+  url = String(url || '').trim();
+
+  // Wait for web fonts (Arabic subsets need sample text), never longer than 1.5 s.
+  if (document.fonts && document.fonts.load) {
+    const loads = [
+      document.fonts.load('400 48px "Noto Naskh Arabic"', quote.slice(0, 200) || 'ا'),
+      document.fonts.load('600 32px "Reem Kufi"', source || 'ا'),
+      document.fonts.load('600 32px "IBM Plex Sans Arabic"', source || 'ا'),
+      document.fonts.load('400 24px "IBM Plex Sans Arabic"', url || 'a'),
+    ].map(p => p.catch(() => null));
+    await Promise.race([Promise.all(loads), new Promise(r => setTimeout(r, 1500))]);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.direction = 'rtl';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  // Word wrap by measuring whole words; paragraphs (\n) are kept.
+  const wrap = (text, width) => {
+    const lines = [];
+    for (const para of text.split('\n')) {
+      let line = '';
+      for (const word of para.split(' ').filter(Boolean)) {
+        const test = line ? line + ' ' + word : word;
+        if (!line || ctx.measureText(test).width <= width) line = test;
+        else { lines.push(line); line = word; }
+      }
+      if (line) lines.push(line);
+    }
+    return lines;
+  };
+
+  // Layout: [ornament][gap][quote][gap][rule][gap][source] centred in the area above the url.
+  const ORN = 40, G1 = 56, G2 = 60, G3 = 44, SRC = 30;
+  const top = M, bottom = H - M - 56;
+  const maxQuoteH = bottom - top - (ORN + G1 + G2 + G3 + SRC + 10);
+
+  let size = MAX, lines;
+  for (; size >= MIN; size -= 2) {
+    ctx.font = `400 ${size}px ${QF}`;
+    lines = wrap(quote, CW);
+    if (lines.length * size * LH <= maxQuoteH) break;
+  }
+  if (size < MIN) {
+    size = MIN;
+    ctx.font = `400 ${size}px ${QF}`;
+    lines = wrap(quote, CW);
+    const maxLines = Math.max(1, Math.floor(maxQuoteH / (size * LH)));
+    lines = lines.slice(0, maxLines);
+    const words = lines[maxLines - 1].split(' ');
+    const end = w => w.join(' ').replace(/[\s،,.؛:!؟?\-–—«(﴿]+$/, '') + ' …';
+    while (words.length > 1 && ctx.measureText(end(words)).width > CW) words.pop();
+    lines[maxLines - 1] = end(words);
+  } else if (lines.length > 1) {
+    // Balance: narrowest width that keeps the same line count (avoids a lone last word).
+    let lo = CW * 0.5, hi = CW;
+    for (let k = 0; k < 10; k++) {
+      const mid = (lo + hi) / 2;
+      if (wrap(quote, mid).length <= lines.length) hi = mid; else lo = mid;
+    }
+    lines = wrap(quote, hi);
+  }
+  const lh = size * LH;
+  const quoteH = lines.length * lh;
+  const groupH = ORN + G1 + quoteH + G2 + G3 + SRC;
+  let y = top + Math.max(0, (bottom - top - groupH) / 2);
+
+  // Background + faint frame
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = GOLD; ctx.globalAlpha = 0.22; ctx.lineWidth = 1.5;
+  ctx.strokeRect(40.5, 40.5, W - 81, H - 81);
+  ctx.globalAlpha = 1;
+
+  // Eight-point star with short hairlines
+  const cx = W / 2, cy = y + ORN / 2;
+  ctx.fillStyle = GOLD; ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 ? 7.5 : 17, a = -Math.PI / 2 + i * Math.PI / 8;
+    ctx[i ? 'lineTo' : 'moveTo'](cx + r * Math.cos(a), cy + r * Math.sin(a));
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = GOLD; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.2; ctx.beginPath();
+  ctx.moveTo(cx - 34, cy); ctx.lineTo(cx - 90, cy); ctx.moveTo(cx + 34, cy); ctx.lineTo(cx + 90, cy);
+  ctx.stroke(); ctx.globalAlpha = 1;
+  y += ORN + G1;
+
+  // Quote: baseline sits ~1.25em into each line box
+  ctx.fillStyle = INK; ctx.font = `400 ${size}px ${QF}`;
+  lines.forEach((l, i) => ctx.fillText(l, cx, y + i * lh + size * 1.25));
+  y += quoteH + G2;
+
+  // Rule
+  ctx.strokeStyle = GOLD; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5; ctx.beginPath();
+  ctx.moveTo(cx - 48, y); ctx.lineTo(cx + 48, y); ctx.stroke(); ctx.globalAlpha = 1;
+  y += G3;
+
+  // Source (shrinks to fit one line)
+  if (source) {
+    let s = SRC;
+    do { ctx.font = `600 ${s}px ${SF}`; } while (ctx.measureText(source).width > CW && --s > 18);
+    ctx.fillStyle = ACCENT; ctx.fillText(source, cx, y + s);
+  }
+
+  // URL footer
+  if (url) {
+    ctx.direction = 'ltr'; ctx.fillStyle = MUTED; ctx.font = `400 24px ${UF}`;
+    ctx.fillText(url, cx, H - M + 8);
+  }
+
+  return new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error('toBlob failed'))), 'image/png'));
+}
+
+let imgBusy=false;
+async function shareImage(){
+  const art=$('#article');if(!art||!barText||imgBusy)return;imgBusy=true;
+  const id=art.dataset.post,org=curOrg(),w=where(id,org),g=ORG[org].groups[w.g];
+  const quote=barText,name='qutoof-'+id+'.png';
+  hideBar();getSelection().removeAllRanges();toast('جارٍ تجهيز الصورة…');
+  try{
+    const blob=await quoteCard({quote,source:'الشيخ أحمد سالم · '+groupLabel(org,g),url:APP_URL.replace(/^https:\/\//,'').replace(/\/$/,'')});
+    if(window.claude){const dl=claude.use&&await claude.use('downloads');if(!dl){toast('تعذّر حفظ الصورة هنا؛ جرّبه من نسخة التطبيق');return}
+      try{await dl.save({filename:name,data:blob});toast('حُفظت الصورة')}catch(e){if(!(e&&e.code==='declined'))toast('تعذّر حفظ الصورة')}return}
+    const file=new File([blob],name,{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:APP_URL+'#p-'+id});return}catch(e){if(e&&e.name==='AbortError')return}}
+    const a=el('a',{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('حُفظت الصورة');
+  }catch(e){toast('تعذّر تجهيز الصورة')}finally{imgBusy=false}
+}
 /* ---------- home ---------- */
 function nextUnreadAfter(org,id){const lin=LIN[org];let i=id&&WHERE[org][id]?WHERE[org][id].i:-1;for(let j=i+1;j<lin.length;j++)if(!isRead(lin[j]))return lin[j];for(let j=0;j<=i&&j<lin.length;j++)if(!isRead(lin[j]))return lin[j];return null}
 function renderHome(){
@@ -1119,19 +1263,26 @@ const qsk=t=>t.replace(QDIA,'').replace(/[أإآٱءؤئاىيوة]/g,'').replac
 function speakable(s){return s.replace(/ﷺ/g,' صلى الله عليه وسلم ').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/https?:\/\/\S+/g,'').replace(/#([^\s#]+)/g,(m,x)=>x.replace(/_/g,' ')).replace(/[=*_~|<>]+/g,'، ').replace(/\s+/g,' ').trim()}
 function splitLong(t){if(t.length<=1800)return [t];const out=[];let cur='';for(const part of t.split(/(?<=[.!؟?،])\s+/)){if((cur+' '+part).length>1800&&cur){out.push(cur);cur=part}else cur=cur?cur+' '+part:part}if(cur)out.push(cur);return out.flatMap(x=>x.length>1800?x.match(/[\s\S]{1,1800}/g):[x])}
 function buildLines(){const art=$('#article');if(!art)return [];const pid=art.dataset.post,L=[];
-  const say=(t,key)=>{t=speakable(t);if(t.replace(/[\s،.:؛!؟\-–—()\[\]«»"]/g,'').length<2)return;for(const x of splitLong(t))L.push({text:x,key})};
+  const say1=(t,key,s,e)=>{t=speakable(t);if(t.replace(/[\s،.:؛!؟\-–—()\[\]«»"]/g,'').length<2)return;for(const x of splitLong(t))L.push({text:x,key,s,e})};
+  const say=(t,key,off)=>{if(!key||off==null)return say1(t,key);for(const m of t.matchAll(/[^.!؟?\n]+(?:[.!؟?]+|$)\s*/g)){const seg=m[0];const a=off+m.index+(seg.length-seg.trimStart().length);say1(seg,key,a,off+m.index+seg.trimEnd().length)}};
   for(const n of art.querySelectorAll('.block>.lab, p[data-b]')){
     if(n.matches('.lab')){say(n.textContent.replace(/[↲]/g,''),null);continue}
     const key=[n.dataset.b,n.dataset.i],txt=n.textContent;let pos=0;
-    for(const m of txt.matchAll(/﴿([^﴾]*)﴾/g)){say(txt.slice(pos,m.index),key);pos=m.index+m[0].length;
+    for(const m of txt.matchAll(/﴿([^﴾]*)﴾/g)){say(txt.slice(pos,m.index),key,pos);pos=m.index+m[0].length;
       const clips=LX.ayat&&LX.ayat[pid+'|'+qsk(m[1])];
-      L.push(clips?{text:'الآية',key,audio:clips}:{text:'الآية',key})}
-    say(txt.slice(pos),key);}
+      L.push(clips?{text:'الآية',key,audio:clips,s:m.index,e:pos}:{text:'الآية',key,s:m.index,e:pos})}
+    say(txt.slice(pos),key,pos);}
   return L}
 function lineEl(i){const l=LX.lines[i];if(!l||!l.key)return null;return document.querySelector('#article p[data-b="'+l.key[0]+'"][data-i="'+l.key[1]+'"]')}
-function markLine(i){LX.k=i;const p=lineEl(i);document.querySelectorAll('#article p.speaking').forEach(x=>{if(x!==p)x.classList.remove('speaking')});if(!p)return;p.classList.add('speaking');
-  const r=p.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-150)p.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
-function setLState(st){LX.state=st;if(st==='idle'){LX.run++;stopAudio();document.querySelectorAll('#article p.speaking').forEach(p=>p.classList.remove('speaking'));if(LX.bar){LX.bar.remove();LX.bar=null}return}drawLBar()}
+const HL_OK=!!(window.CSS&&CSS.highlights&&window.Highlight);
+function rangeIn(p,s,e){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);let n,pos=0,r=document.createRange(),st=false;
+  while((n=w.nextNode())){const L=n.data.length;if(!st&&s<=pos+L){r.setStart(n,Math.max(0,s-pos));st=true}if(st&&e<=pos+L){r.setEnd(n,Math.max(0,e-pos));return r}pos+=L}return st?(r.setEndAfter(p.lastChild||p),r):null}
+function markLine(i){LX.k=i;const p=lineEl(i);document.querySelectorAll('#article p.speaking').forEach(x=>{if(x!==p)x.classList.remove('speaking','sent')});
+  if(HL_OK)CSS.highlights.delete('lx');if(!p)return;p.classList.add('speaking');
+  const l=LX.lines[i];let rg=null;if(HL_OK&&l&&l.s!=null&&l.e>l.s){try{rg=rangeIn(p,l.s,l.e)}catch(e){rg=null}}
+  if(rg){CSS.highlights.set('lx',new Highlight(rg));p.classList.add('sent')}else p.classList.remove('sent');
+  const r=(rg&&rg.getBoundingClientRect().height?rg:p).getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-150)scrollBy({top:r.top-innerHeight*.33,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+function setLState(st){LX.state=st;if(st==='idle'){LX.run++;stopAudio();document.querySelectorAll('#article p.speaking').forEach(p=>p.classList.remove('speaking','sent'));if(HL_OK)CSS.highlights.delete('lx');if(LX.bar){LX.bar.remove();LX.bar=null}return}drawLBar()}
 function drawLBar(){
   const b=el('div',{class:'lbar',role:'toolbar','aria-label':'الاستماع'},
     el('button',{type:'button','aria-label':LX.state==='paused'?'تابع الاستماع':'إيقاف مؤقت',onclick:()=>LX.state==='paused'?listenResume():listenPause()},LX.state==='paused'?'▶':'❚❚'),
@@ -1214,13 +1365,16 @@ const offsetIn=(p,node,off)=>{const r=document.createRange();r.setStart(p,0);r.s
 let selPieces=null,lastPieces=null,barAction=null,hideT=null;
 const hlBtn=el('button',{class:'primary',type:'button'});
 const hlCancel=el('button',{class:'iconbtn',type:'button'},'إلغاء');
-const hlBar=el('div',{class:'hlbar',hidden:true,role:'toolbar','aria-label':'التظليل'},hlBtn,hlCancel);
-for(const b of [hlBtn,hlCancel]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('touchstart',e=>e.preventDefault(),{passive:false})}
+const hlImg=el('button',{class:'iconbtn',type:'button','aria-label':'شارك المحدَّد صورة'},'صورة');let barText='';
+const hlBar=el('div',{class:'hlbar',hidden:true,role:'toolbar','aria-label':'التظليل'},hlBtn,hlImg,hlCancel);
+for(const b of [hlBtn,hlCancel,hlImg]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('touchstart',e=>e.preventDefault(),{passive:false})}
 hlBtn.addEventListener('touchend',e=>{e.preventDefault();barAction&&barAction()});
 hlBtn.addEventListener('click',()=>barAction&&barAction());
 hlCancel.addEventListener('touchend',e=>{e.preventDefault();hideBar();getSelection().removeAllRanges()});
 hlCancel.addEventListener('click',()=>{hideBar();getSelection().removeAllRanges()});
-function showBar(label,fn){clearTimeout(hideT);hlBtn.textContent=label;barAction=fn;hlBar.hidden=false}
+hlImg.addEventListener('touchend',e=>{e.preventDefault();shareImage()});
+hlImg.addEventListener('click',()=>shareImage());
+function showBar(label,fn,text){clearTimeout(hideT);hlBtn.textContent=label;barAction=fn;barText=(text||'').replace(/\s+/g,' ').trim();hlImg.hidden=!barText;hlBar.hidden=false}
 function hideBar(){document.querySelectorAll('mark.pick').forEach(x=>x.classList.remove('pick'));hlBar.hidden=true;selPieces=null;lastPieces=null;barAction=null}
 function doHighlight(){const art=$('#article');const pcs=selPieces||lastPieces;if(!art||!pcs)return;const id=art.dataset.post;addHL(id,pcs);hideBar();getSelection().removeAllRanges();redrawArticle(id);toast('تم التظليل')}
 document.addEventListener('selectionchange',()=>{
@@ -1236,14 +1390,14 @@ document.addEventListener('selectionchange',()=>{
   }
   if(!pieces.length)return;
   selPieces=pieces;lastPieces=pieces;
-  if(barAction!==doHighlight)showBar('ظلّل المحدَّد',doHighlight);else clearTimeout(hideT);
+  const txt=pieces.map(x=>x[4]).join(' ');if(barAction!==doHighlight)showBar('ظلّل المحدَّد',doHighlight,txt);else{clearTimeout(hideT);barText=txt.replace(/\s+/g,' ').trim()}
 });
 function markAction(m){
   const art=$('#article');if(!art)return;const p=m.closest('p[data-b]');const id=art.dataset.post;
   const gs=(m.dataset.g||'').split(',');
   const all=[...art.querySelectorAll('mark.hlt')].filter(x=>(x.dataset.g||'').split(',').some(g=>gs.includes(g)));
   art.querySelectorAll('mark.pick').forEach(x=>x.classList.remove('pick'));all.forEach(x=>x.classList.add('pick'));
-  showBar(all.length>1?'إزالة هذا التظليل كاملًا':'إزالة هذا التظليل',()=>{removeHL(id,gs);hideBar();redrawArticle(id);toast('أُزيل التظليل')});
+  showBar(all.length>1?'إزالة هذا التظليل كاملًا':'إزالة هذا التظليل',()=>{removeHL(id,gs);hideBar();redrawArticle(id);toast('أُزيل التظليل')},all.map(x=>x.textContent).join(' '));
 }
 document.addEventListener('click',e=>{
   const m=e.target.closest&&e.target.closest('mark.hlt');
@@ -1432,6 +1586,7 @@ Promise.all([fetch('index.json').then(r=>r.json()),fetch('orgs.json').then(r=>r.
   if(S.v!==3){remapState(d.alias||{});S.v=3;saveLocal()}
   for(const k of Object.keys(S.books))if(!/^p[12]-\d\d$/.test(k))delete S.books[k];
   render();startSync();
+  if(location.search.includes('qtest'))window.__qt={buildLines,markLine,LX,quoteCard,get barText(){return barText},hlImg};
 }).catch(()=>{view().replaceChildren(el('div',{class:'empty'},'تعذّر تحميل الفهرس. أعد فتح الصفحة.'))});
 })();
 
