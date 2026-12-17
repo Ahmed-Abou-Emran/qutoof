@@ -409,3 +409,8 @@ button.chip,a.chip{min-height:44px}
 
 /* v32 back pill */
 .backpill{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:0;right:0;margin-inline:auto;width:max-content;z-index:9;border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:999px;padding:10px 16px;min-height:44px;font:inherit;font-size:.88rem;box-shadow:0 4px 16px rgb(0 0 0 / .14)}
+
+/* v33 daily quote */
+.dailyq{margin:0 0 22px;padding:14px 16px;border-radius:14px;background:var(--surface);box-shadow:0 1px 0 var(--line);display:flex;flex-direction:column;gap:6px}
+.dailyq blockquote{margin:0;font-family:var(--f-body);font-size:1.05rem;line-height:1.9;overflow-wrap:anywhere}
+.dailyq a{font-size:.85rem;color:var(--accent);text-decoration:none;align-self:flex-start;padding-block:8px;margin-block:-4px}

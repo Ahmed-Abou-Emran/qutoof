@@ -517,6 +517,17 @@ async function shareImage(){
     const a=el('a',{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('حُفظت الصورة');
   }catch(e){toast('تعذّر تجهيز الصورة')}finally{imgBusy=false}
 }
+/* ---------- v33: one of your own highlights each day ---------- */
+function dailyQuote(){
+  const pool=[];for(const k of Object.keys(S.books).sort()){const b=bk(k);for(const id of Object.keys(b.h).sort()){if(!BYID[id])continue;for(const q of hlQuotes(id))if(q.length>=15)pool.push([id,q])}}
+  if(!pool.length)return null;
+  const day=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/864e5);
+  const [id,q]=pool[(day*2654435761>>>0)%pool.length];
+  return el('section',{class:'dailyq'},
+    el('span',{class:'eyebrow'},'من تظليلك'),
+    el('blockquote',null,q.length>420?q.slice(0,q.lastIndexOf(' ',420))+'…':q),
+    el('a',{href:'#p-'+id},BYID[id].ti.length>70?BYID[id].ti.slice(0,BYID[id].ti.lastIndexOf(' ',70))+'…':BYID[id].ti));
+}
 /* ---------- home ---------- */
 function nextUnreadAfter(org,id){const lin=LIN[org];let i=id&&WHERE[org][id]?WHERE[org][id].i:-1;for(let j=i+1;j<lin.length;j++)if(!isRead(lin[j]))return lin[j];for(let j=0;j<=i&&j<lin.length;j++)if(!isRead(lin[j]))return lin[j];return null}
 function renderHome(){
@@ -558,6 +569,7 @@ function renderHome(){
     (fresh?c=>v.children[0].after(c):c=>v.append(c))(el('a',{class:'continue',href:'#p-'+nxt},
       el('span',{class:'stack',style:'gap:2px;min-width:0'},el('span',{class:'eyebrow'},(S.meta.last?'تابع القراءة':'ابدأ القراءة')+' · '+groupLabel(org,g)),el('span',{class:'t'},BYID[nxt].ti)),
       el('span',{class:'go'},'اقرأ ←')));}
+  {const dq=dailyQuote();if(dq)v.append(dq)}
   const list=el('div',{class:'groups'});
   O.groups.forEach((g,gi)=>{
     const ids=groupIds(g),st=stats(ids);
