@@ -420,3 +420,14 @@ button.chip,a.chip{min-height:44px}
 .plan.off{background:none;box-shadow:none;padding:0 0 0;align-items:flex-start}
 .plan p{margin:0;font-size:.88rem}
 .plan .linkbtn{color:var(--accent);background:none;border:0;padding:10px 0;font:inherit;font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
+
+/* v35 quieter numbers on home */
+.overall{gap:14px}
+.stat b{display:inline;font-family:var(--f-ui);font-size:1rem;font-weight:600;color:var(--muted);margin-inline-end:4px}
+
+/* v35 accessibility */
+.toast:empty{display:none}
+.abar:focus-within{transform:none}
+html{scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+.size button,.themebtn,.listenbtn{height:auto;min-height:44px}
+.tog svg{width:1.2em;height:1.2em}
