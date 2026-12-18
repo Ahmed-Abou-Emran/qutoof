@@ -573,6 +573,13 @@ html.snapping,html.snapping body{overflow:hidden}
 .acct .acctform input{flex:1 1 200px;min-width:0;border:1px solid var(--muted);background:var(--bg);border-radius:999px;padding:8px 14px;font-size:max(16px,1rem)}
 .acct [role=status]:empty{display:none}
 
+/* v47: account invite + clearer sign-in */
+.acctinvite{flex-wrap:wrap}
+.acctinvite .stack{display:flex;flex-direction:column;gap:2px;min-width:200px}
+.acct .eyebrow{display:block;margin-bottom:2px}
+.acct input.code{flex:0 1 220px;text-align:center;letter-spacing:.35em;font-size:1.3rem;font-variant-numeric:tabular-nums}
+.acct .acctstat{color:var(--done);margin:6px 0 2px}
+
 </style>
 
 <div id="app" dir="rtl" lang="ar">
@@ -645,9 +652,10 @@ const LOCAL_MSG='محفوظ على هذا الجهاز', SYNC_MSG='محفوظ ف
 const SYNC_NOTE={local:'تقدّمك ومحفوظاتك تُحفظ في هذا المتصفح فقط؛ اقرأ من نفس الجهاز لتجدها، ولا تمسح بيانات المتصفح.',sync:'تقدّمك ومحفوظاتك تُحفظ في حسابك على Claude، خاصّة بك وحدك، وتظهر على أي جهاز.'};
 let MODE='local', DB=null, UID=null, dbReady=false, unsub=null, writing=false, flushT=null;
 const inflight=new Set();
-function setSync(t){$('#sync').textContent=t;MODE=t===SYNC_MSG?'sync':'local';const n=$('#syncNote');if(n)n.textContent=SYNC_NOTE[MODE]+(MODE==='local'&&typeof sbOn==='function'&&sbOn()?' أو ادخل ببريدك في «احفظ تقدّمك في حسابك» أسفل الصفحة ليبقى محفوظًا.':'')}
+function syncNoteText(){const web=typeof sbOn==='function'&&sbOn();if(MODE==='sync'&&web)return 'تقدّمك ومحفوظاتك تُحفظ في حسابك ببريدك، خاصّة بك وحدك، وتظهر على أي جهاز تدخل منه.';return SYNC_NOTE[MODE]+(MODE==='local'&&web?' أو ادخل ببريدك في «احفظ تقدّمك في حسابك» أسفل الصفحة ليبقى محفوظًا.':'')}
+function setSync(t){$('#sync').textContent=t;MODE=t===SYNC_MSG?'sync':'local';const n=$('#syncNote');if(n)n.textContent=syncNoteText()}
 function goLocal(){DB=null;if(unsub){try{unsub()}catch(e){}unsub=null}setSync(LOCAL_MSG)}
-const dver={};function markDirty(key){dver[key]=(dver[key]||0)+1;if(!S.dirty.includes(key))S.dirty.push(key);saveLocal();clearTimeout(flushT);flushT=setTimeout(flush,700)}
+const dver={};function markDirty(key){dver[key]=(dver[key]||0)+1;if(!S.dirty.includes(key))S.dirty.push(key);saveLocal();if(DB&&DB===SBDB)sbPaint();clearTimeout(flushT);flushT=setTimeout(flush,700)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const FATAL=['invalid_argument','quota_exceeded','revoked','not_granted','capability_disabled','capability_removed','transform_error'];
 async function flush(){
@@ -664,7 +672,7 @@ async function flush(){
       catch(e){const c=e&&e.code;if(DB===SBDB&&c==='revoked'){sbSignOut(true);break}if(FATAL.includes(c)){goLocal();break}if(DB===SBDB&&sbFails>=3){sbFails=0;setTimeout(flush,60000);break}await sleep(c==='resource_exhausted'?15000:2000+Math.random()*1000)}
       finally{inflight.delete(key)}
     }
-  }finally{writing=false}
+  }finally{writing=false;if(DB&&DB===SBDB)sbPaint()}
 }
 function applyRemote(d){
   const id=d.id, v=d.data()||{};
@@ -1120,7 +1128,7 @@ const SBDB={doc:p=>({set:async data=>{
   const key=p.slice(p.lastIndexOf('/')+1);
   try{await sbApi('/rest/v1/progress?on_conflict=user_id,doc',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:AUTH.uid,doc:key,data})})}
   catch(e){if(e.code==='offline'||e.status>=500){sbFails++;throw {code:'resource_exhausted'}}if(e.code==='revoked'||e.status===401||e.status===403)throw {code:'revoked'};throw e}
-  sbFails=0;
+  sbFails=0;ls.set('qutoof-sb-at',String(Date.now()));
 }})};
 const okDoc=id=>id==='meta'||id==='rv'||id==='tm'||/^p[12]-\d\d-(rs|n|h)$/.test(id);
 function sbMerge(id,v){ // first sign-in on this device: union, never drop either side
@@ -1140,75 +1148,130 @@ function markAllLocal(){ // everything this device holds goes up once after the 
     if(b.h&&Object.keys(b.h).length)markDirty(k+'-h')}
   if(Object.keys(S.rv).length)markDirty('rv');if(Object.keys(S.tm).length)markDirty('tm');if(Object.keys(S.meta).length)markDirty('meta');
 }
+// stable JSON (Postgres jsonb reorders keys) so a pull can tell whether anything actually changed
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
+let sbJustIn=false,sbPulling=null;
 async function sbPull(){
   if(!DB||DB!==SBDB||!AUTH)return;
+  if(sbPulling)return sbPulling;
+  sbPulling=(async()=>{
   sbPullAt=Date.now();
   const rows=await sbApi('/rest/v1/progress?select=doc,data');
-  const merged=ls.get('qutoof-sb-merged')===AUTH.uid;
+  const merged=ls.get('qutoof-sb-merged')===AUTH.uid;let changed=!merged;
   for(const row of rows||[]){if(!okDoc(row.doc))continue;
     if(!merged)sbMerge(row.doc,row.data);
-    else if(!S.dirty.includes(row.doc)&&!inflight.has(row.doc))applyRemote({id:row.doc,data:()=>row.data,exists:true});}
+    else if(!S.dirty.includes(row.doc)&&!inflight.has(row.doc)&&canon(row.data)!==canon(docData(row.doc))){applyRemote({id:row.doc,data:()=>row.data,exists:true});changed=true}}
   if(!merged){markAllLocal();ls.set('qutoof-sb-merged',AUTH.uid)}
-  dbReady=true;saveLocal();applySize();setSync(SYNC_MSG);
+  ls.set('qutoof-sb-at',String(Date.now()));
+  dbReady=true;saveLocal();setSync(SYNC_MSG);
   if(S.dirty.length)flush();
-  softRefresh();
+  if(changed){applySize();softRefresh()}
+  sbPaint();
+  })();
+  try{return await sbPulling}finally{sbPulling=null}
 }
 async function sbStart(){
   if(!sbOn()||!AUTH){setSync(LOCAL_MSG);return}
   DB=SBDB;UID=AUTH.uid;dbReady=false;setSync('جارٍ المزامنة…');
-  try{await sbPull()}catch(e){if(e.code==='revoked'){sbSignOut(true);return}DB=SBDB;setSync(navigator.onLine===false?'محفوظ على هذا الجهاز · يُزامَن عند الاتصال':LOCAL_MSG)}
+  try{await sbPull()}catch(e){if(e.code==='revoked'){sbSignOut(true);return}DB=SBDB;setSync(navigator.onLine===false?'محفوظ على هذا الجهاز · يُزامَن عند الاتصال':LOCAL_MSG);sbPaint()}
 }
 function sbSignOut(expired){
-  const tok=AUTH&&AUTH.at;AUTH=null;saveAuth();ls.set('qutoof-sb-merged','');
+  const tok=AUTH&&AUTH.at;AUTH=null;saveAuth();ls.set('qutoof-sb-merged','');ls.set('qutoof-sb-at','');sbJustIn=false;
   if(tok&&!expired)fetch(SB.url+'/auth/v1/logout',{method:'POST',headers:{apikey:SB.key,Authorization:'Bearer '+tok}}).catch(()=>{});
   DB=null;UID=null;dbReady=false;setSync(LOCAL_MSG);
   if(expired)toast('انتهى دخولك إلى حسابك؛ ادخل مرة أخرى لتستمر المزامنة');
   const a=$('#acctBox');if(a)a.replaceWith(accountBox());
 }
-addEventListener('online',()=>{if(sbOn()&&AUTH){if(!dbReady)sbStart();else flush()}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sbOn()&&AUTH&&Date.now()-sbPullAt>30000){if(dbReady)sbPull().catch(()=>{});else sbStart()}});
+// automatic sync: push follows every change (flush); pull on open, on return to the app, when back online, and every ~90 s while visible
+const sbAuto=()=>{if(!sbOn()||!AUTH)return;if(!dbReady)sbStart();else sbPull().catch(()=>{})};
+addEventListener('online',()=>{if(sbOn()&&AUTH){if(!dbReady)sbStart();else{flush();sbPull().catch(()=>{})}}sbPaint()});
+addEventListener('offline',()=>sbPaint());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;
+  if(Date.now()-sbPullAt>10000)sbAuto();
+  const c=$('#acctCode');if(c&&!c.value)setTimeout(()=>c.focus(),150)});
+setInterval(()=>{if(!document.hidden&&Date.now()-sbPullAt>90000)sbAuto();sbPaint()},30000);
 
-const SB_ERR=c=>({over_email_send_rate_limit:'أرسلنا رموزًا كثيرة إلى هذا البريد. انتظر دقيقة ثم أعد المحاولة.',http_429:'محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.',otp_expired:'الرمز غير صحيح أو انتهت مدته. اطلب رمزًا جديدًا.',otp_disabled:'الدخول بالرمز غير مفعّل بعد.',email_address_invalid:'هذا البريد غير صحيح.',validation_failed:'تحقّق من البريد والرمز.',offline:'لا اتصال بالإنترنت الآن. حاول حين تتصل.'}[c]||'تعذّر ذلك الآن. حاول بعد قليل.');
+function agoAr(t){const m=Math.floor((Date.now()-t)/60000);
+  if(m<1)return 'الآن';if(m===1)return 'قبل دقيقة';if(m===2)return 'قبل دقيقتين';if(m<=10)return 'قبل '+AR(m)+' دقائق';if(m<60)return 'قبل '+AR(m)+' دقيقة';
+  const h=Math.floor(m/60);if(h===1)return 'قبل ساعة';if(h===2)return 'قبل ساعتين';if(h<=10)return 'قبل '+AR(h)+' ساعات';if(h<24)return 'قبل '+AR(h)+' ساعة';return 'قبل أكثر من يوم'}
+function sbStatusText(){
+  if(!AUTH)return '';
+  if(navigator.onLine===false)return S.dirty.length?'لا اتصال الآن. ما قرأته بعد آخر حفظ على هذا الجهاز، ويُحفظ في حسابك حين يعود الاتصال.':'لا اتصال الآن. كل ما سبق محفوظ في حسابك.';
+  if(!dbReady)return 'جارٍ المزامنة…';
+  if(S.dirty.length||writing)return 'جارٍ الحفظ…';
+  const at=+ls.get('qutoof-sb-at')||0;
+  return '✓ كل تقدّمك محفوظ في حسابك'+(at?' · آخر مزامنة '+agoAr(at):'');
+}
+function holdText(){
+  const rd=stats(LIN.book).rd;let sv=0,nt=0,hl=0;
+  for(const k in S.books){const b=bk(k);sv+=Object.keys(b.s).filter(i=>BYID[i]).length;nt+=Object.keys(b.n).filter(i=>BYID[i]).length;for(const i in b.h)if(BYID[i])hl+=hlQuotes(i).length}
+  return 'في حسابك: المقروء '+AR(rd)+' · المهم '+AR(sv)+' · الملاحظات '+AR(nt)+' · التظليل '+AR(hl);
+}
+function sbPaint(){const e=$('#acctStatus');if(e)e.textContent=sbStatusText();const h=$('#acctHold');if(h&&IDX)h.textContent=holdText()}
+const otpPending=()=>{try{const p=JSON.parse(ls.get('qutoof-otp')||'null');return p&&p.email&&Date.now()-p.t<3600e3?p:null}catch(e){return null}};
+function goAcct(){const b=$('#acctBox');if(!b)return;b.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>{const i=$('#acctCode')||$('#acctEmail');if(i)i.focus({preventScroll:true})},450)}
+function acctInvite(rd){ // calm one-liner near the top of home for readers without an account
+  if(!sbOn()||AUTH)return null;
+  const pend=otpPending();
+  if(!pend){if(rd<1)return null;const later=+ls.get('qutoof-acct-later')||0;if(Date.now()-later<14*DAY)return null}
+  const box=el('section',{class:'install acctinvite'},
+    el('span',{class:'stack'},el('strong',null,pend?'أكمل الدخول إلى حسابك':'احفظ تقدّمك حتى لا يضيع'),
+      el('span',{class:'muted'},pend?'أرسلنا رمزًا إلى بريدك؛ اكتبه لتُتمّ الحفظ.':'تقدّمك الآن على هذا الجهاز وحده. ادخل ببريدك ليبقى محفوظًا ويعود إليك على أي جهاز.')),
+    el('button',{class:'primary',type:'button',onclick:goAcct},pend?'اكتب الرمز':'احفظه'),
+    pend?null:el('button',{class:'linkbtn',type:'button','aria-label':'ليس الآن',onclick:()=>{ls.set('qutoof-acct-later',String(Date.now()));box.remove()}},'ليس الآن'));
+  return box;
+}
+
+const SB_ERR=c=>({over_email_send_rate_limit:'أرسلنا رموزًا كثيرة إلى هذا البريد. انتظر دقيقة ثم أعد المحاولة.',http_429:'محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.',otp_expired:'الرمز غير صحيح أو انتهت مدته. تأكّد منه، أو اطلب رمزًا جديدًا.',otp_disabled:'الدخول بالرمز غير مفعّل بعد.',email_address_invalid:'هذا البريد غير صحيح.',validation_failed:'تحقّق من البريد والرمز.',offline:'لا اتصال بالإنترنت الآن. حاول حين تتصل.'}[c]||'تعذّر ذلك الآن. حاول بعد قليل.');
+const digitsOf=t=>String(t||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
 function accountBox(){
   if(!sbOn())return null;
   const box=el('section',{class:'movebox acct',id:'acctBox'});
   const msg=el('p',{class:'muted',role:'status'});
   if(AUTH){
     box.append(el('strong',null,'حسابك'),
-      el('p',{class:'muted'},'تقدّمك محفوظ في حسابك ',el('bdi',null,AUTH.email),'، ويعود إليك على أي هاتف تدخل منه بهذا البريد.'),msg,
-      el('div',{class:'row'},
-        el('button',{class:'listenbtn',type:'button',onclick:async e=>{e.target.disabled=true;msg.textContent='جارٍ المزامنة…';try{await flush();await sbPull();msg.textContent='تمّت المزامنة.'}catch(x){msg.textContent=SB_ERR(x.code)}e.target.disabled=false}},'زامِن الآن'),
-        el('button',{class:'linkbtn',type:'button',onclick:()=>sbSignOut(false)},'اخرج من الحساب')));
+      el('p',{class:'muted'},'دخلت ببريد ',el('bdi',null,AUTH.email),'. ما تقرؤه وتحفظه وتكتبه يُحفظ في حسابك وحده، ويظهر على أي جهاز تدخل منه بهذا البريد. لا شيء عليك فعله.'),
+      el('p',{class:'acctstat',id:'acctStatus',role:'status'},sbStatusText()),
+      el('p',{class:'muted',id:'acctHold'},holdText()),
+      sbJustIn?el('p',{class:'muted'},'جمعنا ما كان على هذا الجهاز مع ما في حسابك، ولم يُمحَ شيء.'):null,
+      el('div',{class:'row'},el('button',{class:'linkbtn',type:'button',onclick:()=>sbSignOut(false)},'اخرج من الحساب')));
     return box;
   }
   let email='';
   const step1=()=>{
+    ls.set('qutoof-otp','');
     const inp=el('input',{type:'email',id:'acctEmail',autocomplete:'email',inputmode:'email',dir:'ltr',placeholder:'name@example.com','aria-label':'بريدك الإلكتروني',value:email});
     const go=el('button',{class:'primary',type:'submit'},'أرسل الرمز');
-    const f=el('form',{class:'row acctform',onsubmit:async e=>{e.preventDefault();email=inp.value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){msg.textContent=SB_ERR('email_address_invalid');return}
+    const f=el('form',{class:'row acctform',onsubmit:async e=>{e.preventDefault();if(go.disabled)return;email=inp.value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){msg.textContent=SB_ERR('email_address_invalid');return}
       go.disabled=true;msg.textContent='جارٍ الإرسال…';
-      try{await sbApi('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);step2()}catch(x){msg.textContent=SB_ERR(x.code);go.disabled=false}}},inp,go);
-    box.replaceChildren(el('strong',null,'احفظ تقدّمك في حسابك'),
-      el('p',{class:'muted'},'تقدّمك الآن في هذا المتصفح وحده؛ إن مُسحت بياناته أو غيّرت هاتفك ضاع. ادخل ببريدك ليُحفظ المقروء والمحفوظ والملاحظات والتظليل في حسابك ويعود إليك على أي جهاز. نرسل إليك رمزًا من ٦ أرقام، بلا كلمة مرور.'),f,msg);
+      try{await sbApi('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);ls.set('qutoof-otp',JSON.stringify({email,t:Date.now()}));step2()}catch(x){msg.textContent=SB_ERR(x.code);go.disabled=false}}},inp,go);
+    box.replaceChildren(el('span',{class:'eyebrow'},'الخطوة ١ من ٢'),el('strong',null,'احفظ تقدّمك في حسابك'),
+      el('p',{class:'muted'},'تقدّمك الآن على هذا الجهاز وحده، وإن مُسحت بيانات المتصفح أو غيّرت هاتفك ضاع. اكتب بريدك فنرسل إليك رمزًا من ستة أرقام، بلا كلمة مرور، فيُحفظ المقروء والمهم والملاحظات والتظليل في حسابك ويعود إليك على أي جهاز.'),f,msg);
   };
   const step2=()=>{
-    const inp=el('input',{type:'text',id:'acctCode',autocomplete:'one-time-code',inputmode:'numeric',maxlength:'10',dir:'ltr',placeholder:'١٢٣٤٥٦','aria-label':'الرمز'});
+    const pend=otpPending();if(pend)email=pend.email;
+    const inp=el('input',{type:'text',id:'acctCode',class:'code',autocomplete:'one-time-code',inputmode:'numeric',maxlength:'12',dir:'ltr',placeholder:'– – – – – –','aria-label':'الرمز من ستة أرقام'});
     const go=el('button',{class:'primary',type:'submit'},'ادخل');
-    let wait=60;const again=el('button',{class:'linkbtn',type:'button',disabled:true,onclick:async()=>{again.disabled=true;msg.textContent='جارٍ الإرسال…';try{await sbApi('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);msg.textContent='أرسلنا رمزًا جديدًا.';wait=60;tick()}catch(x){msg.textContent=SB_ERR(x.code);again.disabled=false}}},'أعد الإرسال');
-    const tick=()=>{again.textContent=wait>0?'أعد الإرسال بعد '+AR(wait):'أعد الإرسال';again.disabled=wait>0;if(wait-->0&&box.isConnected)setTimeout(tick,1000)};
-    const f=el('form',{class:'row acctform',onsubmit:async e=>{e.preventDefault();const token=inp.value.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,'');if(token.length<6){msg.textContent='اكتب الرمز كاملًا كما وصلك.';return}
-      go.disabled=true;msg.textContent='جارٍ الدخول…';
-      try{const j=await sbApi('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:'email',email,token})},false);setAuth(j);ls.set('qutoof-sb-merged','');
-        msg.textContent='جارٍ جمع تقدّمك…';await sbStart();box.replaceWith(accountBox());toast('دخلت إلى حسابك؛ تقدّمك محفوظ فيه الآن')}
-      catch(x){msg.textContent=SB_ERR(x.code);go.disabled=false}}},inp,go);
-    box.replaceChildren(el('strong',null,'اكتب الرمز'),
-      el('p',{class:'muted'},'أرسلنا رمزًا إلى ',el('bdi',null,email),'. إن لم تجده فانظر في «الرسائل غير المرغوب فيها».'),f,msg,
-      el('div',{class:'row'},again,el('button',{class:'linkbtn',type:'button',onclick:step1},'غيّر البريد')));
-    tick();setTimeout(()=>inp.focus(),50);
+    const send=async()=>{again.disabled=true;msg.textContent='جارٍ الإرسال…';try{await sbApi('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);ls.set('qutoof-otp',JSON.stringify({email,t:Date.now()}));msg.textContent='أرسلنا رمزًا جديدًا. استعمل الأحدث.';wait=60;tick()}catch(x){msg.textContent=SB_ERR(x.code);again.disabled=false}};
+    let wait=pend?Math.max(0,60-Math.floor((Date.now()-pend.t)/1000)):60;
+    const again=el('button',{class:'linkbtn',type:'button',disabled:true,onclick:send},'أعد الإرسال');
+    const tick=()=>{again.textContent=wait>0?'أعد الإرسال بعد '+AR(wait):'لم يصل؟ أعد الإرسال';again.disabled=wait>0;if(wait-->0&&box.isConnected)setTimeout(tick,1000)};
+    const f=el('form',{class:'row acctform',onsubmit:async e=>{e.preventDefault();if(go.disabled)return;const token=digitsOf(inp.value).replace(/\D/g,'');if(token.length<6){msg.textContent='اكتب الأرقام الستة كما وصلتك.';return}
+      go.disabled=true;inp.disabled=true;msg.textContent='جارٍ الدخول…';
+      try{const j=await sbApi('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:'email',email,token})},false);setAuth(j);ls.set('qutoof-sb-merged','');ls.set('qutoof-otp','');
+        msg.textContent='جارٍ جمع تقدّمك…';sbJustIn=true;await sbStart();box.replaceWith(accountBox());document.querySelectorAll('.acctinvite').forEach(x=>x.remove());toast('دخلت إلى حسابك؛ تقدّمك محفوظ فيه الآن')}
+      catch(x){msg.textContent=SB_ERR(x.code);go.disabled=false;inp.disabled=false;inp.select()}}},inp,go);
+    inp.addEventListener('input',()=>{const d=digitsOf(inp.value).replace(/\D/g,'');if(d.length===6&&!go.disabled)f.requestSubmit()});
+    const paste=navigator.clipboard&&navigator.clipboard.readText?el('button',{class:'linkbtn',type:'button',onclick:async()=>{
+      try{const m=digitsOf(await navigator.clipboard.readText()).match(/\d{6}/);if(m){inp.value=m[0];f.requestSubmit()}else msg.textContent='لم نجد رمزًا من ستة أرقام فيما نسخته. انسخ الرمز من الرسالة، أو اكتبه بيدك.'}
+      catch(x){msg.textContent='لم نتمكّن من قراءة ما نسخته. اكتب الرمز بيدك.'}}},'الصق الرمز'):null;
+    box.replaceChildren(el('span',{class:'eyebrow'},'الخطوة ٢ من ٢'),el('strong',null,'اكتب الرمز الذي وصلك'),
+      el('p',{class:'muted'},'أرسلنا رسالة من «القطوف» إلى ',el('bdi',null,email),'، والرمز في عنوانها: ستة أرقام. افتح بريدك ثم ارجع إلى هنا، وستجد هذه الخطوة كما تركتها. إن لم تصل خلال دقيقة فانظر في «الرسائل غير المرغوب فيها».'),f,msg,
+      el('div',{class:'row'},paste,again,el('button',{class:'linkbtn',type:'button',onclick:step1},'غيّر البريد')));
+    tick();
   };
-  step1();return box;
+  if(otpPending())step2();else step1();return box;
 }
-
 
 /* ---------- v29: download every post for offline reading (web app only) ---------- */
 let offBusy=false;
@@ -1467,6 +1530,7 @@ function renderHome(){
     (fresh?c=>v.children[0].after(c):c=>v.append(c))(el('a',{class:'continue',href:'#p-'+nxt},
       el('span',{class:'stack',style:'gap:2px;min-width:0'},el('span',{class:'eyebrow'},(S.meta.last?((()=>{const re=readEntries()[0];return re&&Date.now()-re[1]>4*DAY})()?'مرحبًا بعودتك · تابع من حيث توقفت':'تابع القراءة'):'ابدأ القراءة')+' · '+groupLabel(org,g)),el('span',{class:'t'},BYID[nxt].ti)),
       el('span',{class:'go'},'اقرأ ←')));}
+  {const ai=acctInvite(all.rd);if(ai)v.append(ai)}
   {const dq=dailyQuote();if(dq)v.append(dq)}
   if(!fresh)v.append(planBox(all));
   v.append(el('nav',{class:'morelinks','aria-label':'مداخل أخرى'},el('a',{href:'#verses'},'الآيات التي استشهد بها الشيخ'),fresh?null:el('a',{href:'#journey'},'رحلتك'),fresh?null:el('a',{href:'#notesdoc'},'فوائدي في صفحة واحدة')));
@@ -1493,7 +1557,7 @@ function renderHome(){
       el('dt',null,'الفائدة'),el('dd',{style:'margin:0'},'اكتب الفكرة في سطر بكلماتك، ثم اختبر تذكّرك لها في «المراجعة».'),
       el('dt',null,'المراجعة'),el('dd',{style:'margin:0'},'تعود إليك المنشورات المهمة بعد يوم ثم ٣ ثم ٧ ثم ٢١ ثم ٦٠ يومًا، خمسة في اليوم.'),
       el('dt',null,'ملاحظة'),el('dd',{style:'margin:0'},'اكتب ما شئت تحت أي منشور، ويظهر مع المحفوظ.'),
-      el('dt',null,'الحفظ'),el('dd',{style:'margin:0',id:'syncNote'},SYNC_NOTE[MODE]))),
+      el('dt',null,'الحفظ'),el('dd',{style:'margin:0',id:'syncNote'},syncNoteText()))),
     accountBox(),offlineBox(),moveBox());
 }
 

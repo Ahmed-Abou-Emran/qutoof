@@ -549,3 +549,10 @@ html.snapping,html.snapping body{overflow:hidden}
 .acct .acctform{flex-wrap:wrap}
 .acct .acctform input{flex:1 1 200px;min-width:0;border:1px solid var(--muted);background:var(--bg);border-radius:999px;padding:8px 14px;font-size:max(16px,1rem)}
 .acct [role=status]:empty{display:none}
+
+/* v47: account invite + clearer sign-in */
+.acctinvite{flex-wrap:wrap}
+.acctinvite .stack{display:flex;flex-direction:column;gap:2px;min-width:200px}
+.acct .eyebrow{display:block;margin-bottom:2px}
+.acct input.code{flex:0 1 220px;text-align:center;letter-spacing:.35em;font-size:1.3rem;font-variant-numeric:tabular-nums}
+.acct .acctstat{color:var(--done);margin:6px 0 2px}
