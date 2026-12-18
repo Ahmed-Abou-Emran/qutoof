@@ -591,6 +591,22 @@ html.snapping,html.snapping body{overflow:hidden}
 .szbadge.on{opacity:.92}
 @media print{.sizefab,.szbadge{display:none}}
 
+/* v51: image ready — second tap to share (iPhone needs a fresh tap after the image is drawn) */
+.sharebox.imgready{position:fixed;inset-inline:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:30;flex-direction:row;align-items:center;gap:10px;margin:0;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px rgb(0 0 0 / .18)}
+.sharebox.imgready span{flex:1}
+.sharebox.imgready .linkbtn{position:static}
+
+/* v51: phone layout */
+body{margin:0}
+.hl{color:inherit}
+.layoutbox .linkbtn,.sharepick .linkbtn{min-width:44px}
+.iconbtn{min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+@media (max-width:420px){.sub .bar .brand{display:none}.bar .search{min-width:96px}}
+@media (max-width:700px){
+  .sizefab{top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:none}
+  .szbadge{top:auto;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:none}
+}
+
 </style>
 
 <div id="app" dir="rtl" lang="ar">
@@ -623,13 +639,13 @@ const AR=n=>Number(n).toLocaleString('ar-EG');
 const PART_SHORT={p1:'الجزء الأول',p2:'الجزء الثاني'};
 const LABEL={sheikh:'تعليق الشيخ',follower:'من تعليقات المتابعين',reply:'↲ ردّ الشيخ على التعليق'};
 const TAG_STOP=new Set(['ملحوظة','ملحوظة؛','تنبيه','قلتُ','لكن','مع','نصيحة','المختصر','لطيفة','لأربعة']);
-const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){if(!ls.warned&&/quota/i.test(String(e&&(e.name+e.message)))){ls.warned=1;setTimeout(()=>{try{toast('مساحة الحفظ في هذا المتصفح ممتلئة؛ قد لا يُحفظ تقدّمك الجديد هنا')}catch(_){}},0)}}}};
 
 /* ---------- data ---------- */
 let IDX=null, BYID={}, ORDERK={}, ORGS=[], ORG={}, LIN={}, WHERE={};
 const BOOKS={}, bookP={};
 const POSTS={};const fOf=id=>BYID[id].f||BYID[id].k; // a large book is split into parts; f names the part file
-function loadBook(f){return bookP[f]||(bookP[f]=fetch('books/'+f+'.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(a=>{for(const x of a)POSTS[x.id]=x;return a}).catch(e=>{delete bookP[f];throw e}))}
+function loadBook(f,fresh){return bookP[f]||(bookP[f]=fetch('books/'+f+'.json',fresh?{cache:'reload'}:undefined).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(a=>{for(const x of a)POSTS[x.id]=x;return a}).catch(e=>{delete bookP[f];throw e}))}
 const topicOf=k=>IDX.topics[+k.slice(3)-1];
 const srcName=k=>topicOf(k)+' · '+PART_SHORT[k.slice(0,2)];
 
@@ -651,9 +667,14 @@ const noteOf=id=>bk(kOf(id)).n[id]||'';
 const hlOf=id=>bk(kOf(id)).h[id]||[];
 const isLater=id=>!!bk(kOf(id)).l[id];
 const takeOf=id=>bk(kOf(id)).f[id]||'';
-function remapState(alias){ // move state written under old post ids to the current ids
+function remapState(alias){ // move state written under old post ids to the current ids; returns how many moved
+  let n=0;const dirty=k=>{if(!S.dirty.includes(k))S.dirty.push(k)};
   for(const k of Object.keys(S.books)){const b=S.books[k];
-    for(const f of 'rsnh'){const m=b[f]||{};for(const id of Object.keys(m)){const nid=alias[id];if(nid&&nid!==id){const tk=BYID[nid]&&BYID[nid].k;if(tk){const t=bk(tk);if(!(nid in t[f]))t[f][nid]=m[id];if(tk===k)delete m[id]; else delete m[id]; S.dirty.includes(tk+'-'+(f==='r'||f==='s'?'rs':f))||S.dirty.push(tk+'-'+(f==='r'||f==='s'?'rs':f))}}}}}
+    for(const f of 'rsnhfl'){const m=b[f]||{};for(const id of Object.keys(m)){const nid=alias[id];if(!nid||nid===id)continue;const tk=BYID[nid]&&BYID[nid].k;if(!tk)continue;
+      const t=bk(tk);if(!(nid in t[f]))t[f][nid]=m[id];delete m[id];n++;dirty(k+'-'+KIND[f]);dirty(tk+'-'+KIND[f])}}}
+  for(const id of Object.keys(S.rv||{})){const nid=alias[id];if(nid&&nid!==id&&BYID[nid]){if(!S.rv[nid])S.rv[nid]=S.rv[id];delete S.rv[id];n++;dirty('rv')}}
+  {const l=S.meta.last,nid=l&&alias[l];if(nid&&nid!==l&&BYID[nid]){S.meta.last=nid;n++;dirty('meta')}}
+  return n;
 }
 
 /* ---------- sync: local cache + private per-user db docs ---------- */
@@ -663,9 +684,9 @@ const docData=key=>{if(key==='meta')return S.meta;if(key==='tm')return {tm:S.tm}
 const LOCAL_MSG='محفوظ على هذا الجهاز', SYNC_MSG='محفوظ في حسابك';
 const SYNC_NOTE={local:'تقدّمك ومحفوظاتك تُحفظ في هذا المتصفح فقط؛ اقرأ من نفس الجهاز لتجدها، ولا تمسح بيانات المتصفح.',sync:'تقدّمك ومحفوظاتك تُحفظ في حسابك على Claude، خاصّة بك وحدك، وتظهر على أي جهاز.'};
 let MODE='local', DB=null, UID=null, dbReady=false, unsub=null, writing=false, flushT=null;
-const inflight=new Set();
+const inflight=new Set(),docFail={};
 function syncNoteText(){const web=typeof sbOn==='function'&&sbOn();if(MODE==='sync'&&web)return 'تقدّمك ومحفوظاتك تُحفظ في حسابك ببريدك، خاصّة بك وحدك، وتظهر على أي جهاز تدخل منه.';return SYNC_NOTE[MODE]+(MODE==='local'&&web?' أو ادخل ببريدك في «احفظ تقدّمك في حسابك» أسفل الصفحة ليبقى محفوظًا.':'')}
-function setSync(t){$('#sync').textContent=t;MODE=t===SYNC_MSG?'sync':'local';const n=$('#syncNote');if(n)n.textContent=syncNoteText()}
+function setSync(t){{const o=$('#sync').textContent;if(t!==o&&/عند الاتصال/.test(t)&&matchMedia('(max-width:520px)').matches)setTimeout(()=>toast(t),0)}$('#sync').textContent=t;MODE=t===SYNC_MSG?'sync':'local';const n=$('#syncNote');if(n)n.textContent=syncNoteText()}
 function goLocal(){DB=null;if(unsub){try{unsub()}catch(e){}unsub=null}setSync(LOCAL_MSG)}
 const dver={};function markDirty(key){dver[key]=(dver[key]||0)+1;if(!S.dirty.includes(key))S.dirty.push(key);saveLocal();if(DB&&DB===SBDB)sbPaint();clearTimeout(flushT);flushT=setTimeout(flush,700)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -680,8 +701,8 @@ async function flush(){
       const data=JSON.parse(JSON.stringify(docData(key)));
       if(new TextEncoder().encode(JSON.stringify(data)).length>240000){toast('ملاحظات هذا القسم كبيرة جدًا للمزامنة؛ محفوظة على هذا الجهاز');S.dirty.push(S.dirty.shift());break}
       inflight.add(key);
-      try{await DB.doc('data/users/'+UID+'/'+key).set(data);if(dver[key]===ver)S.dirty=S.dirty.filter(x=>x!==key);else S.dirty.push(S.dirty.shift());saveLocal();setSync(SYNC_MSG)}
-      catch(e){const c=e&&e.code;if(DB===SBDB&&c==='revoked'){sbSignOut(true);break}if(FATAL.includes(c)){goLocal();break}if(DB===SBDB&&sbFails>=3){sbFails=0;setTimeout(flush,60000);break}await sleep(c==='resource_exhausted'?15000:2000+Math.random()*1000)}
+      try{await DB.doc('data/users/'+UID+'/'+key).set(data);docFail[key]=0;if(dver[key]===ver)S.dirty=S.dirty.filter(x=>x!==key);else S.dirty.push(S.dirty.shift());saveLocal();if(DB)setSync(SYNC_MSG)}
+      catch(e){const c=e&&e.code;if(DB===SBDB&&c==='revoked'){sbSignOut(true);break}if(FATAL.includes(c)){goLocal();break}if(DB===SBDB&&sbFails>=3){sbFails=0;setTimeout(flush,60000);break}if(DB===SBDB&&c!=='resource_exhausted'){docFail[key]=(docFail[key]||0)+1;if(S.dirty[0]===key)S.dirty.push(S.dirty.shift());if(docFail[key]>=3){docFail[key]=0;setTimeout(flush,60000);break}}await sleep(c==='resource_exhausted'?15000:2000+Math.random()*1000)}
       finally{inflight.delete(key)}
     }
   }finally{writing=false;if(DB&&DB===SBDB)sbPaint()}
@@ -729,6 +750,17 @@ async function startSync(){
   }catch(e){clearTimeout(t);setSync(LOCAL_MSG)}
 }
 addEventListener('pagehide',()=>{saveLocal();flush()});
+addEventListener('storage',e=>{
+  if(e.key===LS&&e.newValue){try{const n=JSON.parse(e.newValue),tm=S.tm,keep=S.dirty;S=Object.assign({v:3,books:{},meta:{},dirty:[]},n);
+      if(!Array.isArray(S.dirty))S.dirty=[];for(const k of keep)if(!S.dirty.includes(k))S.dirty.push(k);
+      if(!S.rv)S.rv={};if(!S.tm||typeof S.tm!=='object')S.tm={};for(const k in tm)if(!(S.tm[k]>=tm[k]))S.tm[k]=tm[k];
+      applySize();softRefresh()}catch(_){}}
+  else if(e.key==='qutoof-sb-base'){try{SBB=JSON.parse(e.newValue||'{}')||{}}catch(_){}}
+  else if(e.key==='qutoof-auth'&&typeof sbOn==='function'&&sbOn()){let a=null;try{a=JSON.parse(e.newValue||'null')}catch(_){}
+    if(a&&AUTH&&a.uid===AUTH.uid)AUTH=a;
+    else if(!a&&AUTH){AUTH=null;DB=null;UID=null;dbReady=false;setSync(LOCAL_MSG);const b=$('#acctBox');if(b)b.replaceWith(accountBox())}
+    else if(a&&!AUTH){AUTH=a;sbStart().then(()=>{const b=$('#acctBox');if(b)b.replaceWith(accountBox())})}}
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveLocal();flush()}});
 /* v42: honest reading time — counts only while a post is on screen and you scrolled, touched, typed or listened in the last minute */
 let actAt=0,tickAt=0,tmDirty=false,tmSaveAt=0;const postSec={};
@@ -811,14 +843,14 @@ function layoutBox(){
     el('p',{class:'muted'},'عرض السطر يظهر أثره على الشاشات العريضة؛ على الهاتف يملأ النص الشاشة.'),
     el('label',{class:'jswitch'},el('input',{type:'checkbox',checked:S.meta.sizefab!==false||null,onchange:e=>{S.meta.sizefab=e.target.checked;markDirty('meta');const f=$('#sizeFab');if(f)f.remove();if(e.target.checked){const n=sizeFab();if(n)view().append(n)}}}),' أزرار أ+ وأ− على جانب الشاشة وأنت تقرأ'),
     'wakeLock' in navigator&&!wakeBad?el('label',{class:'jswitch'},el('input',{type:'checkbox',checked:S.meta.wake!==false||null,onchange:e=>{S.meta.wake=e.target.checked;markDirty('meta');wakeSync()}}),' أبقِ الشاشة مضاءة وأنت تقرأ'):null);
-  const h=$('.post-head');(h||view()).append(box);box.querySelector('.seg button[aria-pressed=true]').focus();
+  const h=$('.post-head');(h||view()).append(box);box.querySelector('.seg button[aria-pressed=true]').focus({preventScroll:true});box.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 
 const toastEl=el('div',{class:'toast',role:'status','aria-live':'polite'});
 let toastT;function toast(m){toastEl.textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>toastEl.textContent='',2200)}
 
 /* ---------- helpers ---------- */
-const norm=s=>s.replace(/[ً-ْـٰ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').toLowerCase();
+const norm=s=>s.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776)).replace(/[ً-ْـٰ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').toLowerCase();
 const mins=n=>Math.max(1,Math.round(n/900));
 function metaLine(p){const a=['نحو '+AR(mins(p.n))+' دقيقة'];if(p.c)a.push(AR(p.c)+' تعليق');return a.join(' · ')}
 function stats(ids){let rd=0;for(const id of ids)if(isRead(id))rd++;return{tot:ids.length,rd}}
@@ -863,10 +895,11 @@ function render(){
   if(h.startsWith('p-')&&h!==current)actAt=Date.now();
   setTimeout(wakeSync,0);
   if(h.startsWith('b-')){location.replace('#g-src-'+h.slice(2));return}
+  if(h.startsWith('p-')&&IDX&&!BYID[h.slice(2)]){const nid=(IDX.alias||{})[h.slice(2)];location.replace(nid&&BYID[nid]?'#p-'+nid:'#home');return}
   if(h==='review'&&current!=='review')reviewQueue=null;
   if(!h.startsWith('p-'))findWords=null;
   if(h!==current)listenStop();
-  {const sv=$('#snapview');if(sv){sv.remove();document.documentElement.classList.remove('snapping')}}
+  {const sv=$('#snapview');if(sv){if(sv._close)sv._close(true);else sv.remove();document.documentElement.classList.remove('snapping')}}
   current=h;hideBar();{const hd=$('.bar');hd.classList.toggle('peek',h.startsWith('p-'));hd.classList.remove('hid');document.documentElement.classList.remove('hdr')}view().classList.toggle('reading',h.startsWith('p-'));{const t=$('#tools');if(t)t.remove()}progEl.hidden=true;
   $('#savedLink').toggleAttribute('aria-current',h==='saved');if(h==='saved')$('#savedLink').setAttribute('aria-current','page');
   if(h.startsWith('g-')){const m=h.match(/^g-([a-z]+)-(.+)$/);if(m&&ORG[m[1]]){renderGroup(m[1],m[2])}else renderHome()}
@@ -885,7 +918,14 @@ function render(){
   firstRender=false;
   if(!h.startsWith('p-'))scrollTo(0,scrollMem[h]||0);
 }
-addEventListener('hashchange',e=>{try{scrollMem[new URL(e.oldURL).hash.slice(1)||'home']=scrollY}catch(_){}navUpdate();render()});
+/* v51: back closes an open panel (¶, share, snapshot) first, like a native app */
+const PANELS='#layoutbox,#sharepick,#sharebox,#snapview';let panelPushed=false,panelPop=false;
+new MutationObserver(()=>{const open=!!document.querySelector(PANELS);
+  if(open&&!panelPushed){panelPushed=true;try{history.pushState({qp:1},'')}catch(e){}}
+  else if(!open&&panelPushed){panelPushed=false;if(!panelPop&&history.state&&history.state.qp)history.back();panelPop=false}
+}).observe(document.body,{childList:true,subtree:true});
+addEventListener('popstate',()=>{if(!panelPushed)return;panelPop=true;const sv=$('#snapview');if(sv&&sv._close)sv._close(true);for(const x of document.querySelectorAll('#layoutbox,#sharepick,#sharebox'))x.remove()});
+addEventListener('hashchange',e=>{if(!IDX)return;try{scrollMem[new URL(e.oldURL).hash.slice(1)||'home']=scrollY}catch(_){}navUpdate();render()});
 /* v37: back — in the header, and an edge swipe in the installed iPhone app (no browser back there) */
 const navStack=[location.hash.slice(1)||'home'];
 let navBack=false;
@@ -899,7 +939,7 @@ function goBack(){const h=location.hash.slice(1)||'home';if(h==='home')return;if
 const backBtn=el('button',{class:'hback',type:'button','aria-label':'رجوع',hidden:true,onclick:goBack},
   (()=>{const ns='http://www.w3.org/2000/svg',sv=document.createElementNS(ns,'svg');sv.setAttribute('viewBox','0 0 24 24');sv.setAttribute('aria-hidden','true');const pa=document.createElementNS(ns,'path');pa.setAttribute('d','M9 5l7 7-7 7');sv.append(pa);return sv})());
 {const b=$('.bar .brand');if(b)b.before(backBtn)}
-function syncBack(){backBtn.hidden=(location.hash.slice(1)||'home')==='home'}
+function syncBack(){backBtn.hidden=(location.hash.slice(1)||'home')==='home';document.documentElement.classList.toggle('sub',!backBtn.hidden)}
 syncBack();
 if(navigator.standalone){let sx=null,sy=0,st=0;
   addEventListener('touchstart',e=>{const t=e.touches[0];sx=(e.touches.length===1&&(t.clientX<24||t.clientX>innerWidth-24))?t.clientX:null;sy=t.clientY;st=Date.now()},{passive:true});
@@ -1008,7 +1048,7 @@ function snapView(id){
     for(let k=0;k<14;k++){const m=(lo+hi)/2;if(fits(m,H))lo=m;else hi=m}F=Math.floor(lo*4)/4;inner.style.fontSize=F+'px';note.textContent=F<13?'صغّرنا الخط ليتّسع المنشور كله':'المنشور كله في شاشة واحدة'}
   const show=()=>{bar.classList.remove('gone');clearTimeout(hideT);hideT=setTimeout(()=>bar.classList.add('gone'),3500)};
   const size=d=>{manual=true;F=Math.max(8,Math.min(40,F+d));inner.style.fontSize=F+'px';note.textContent='';show()};
-  const close=()=>{clearTimeout(hideT);ov.remove();document.documentElement.classList.remove('snapping');removeEventListener('resize',onRs);const b=$('.snapbtn');b&&b.focus()};
+  const close=quiet=>{clearTimeout(hideT);ov.remove();document.documentElement.classList.remove('snapping');removeEventListener('resize',onRs);if(quiet!==true){const b=$('.snapbtn');b&&b.focus()}};ov._close=close;
   const onRs=()=>{if(!manual)fit()};
   add(bar,el('button',{type:'button','aria-label':'تصغير الخط',onclick:e=>{e.stopPropagation();size(-1)}},'أ−'),
     el('button',{type:'button','aria-label':'تكبير الخط',onclick:e=>{e.stopPropagation();size(1)}},'أ+'),
@@ -1119,10 +1159,13 @@ let sbRefreshP=null,sbPullAt=0,sbFails=0;
 function setAuth(j){AUTH={at:j.access_token,rt:j.refresh_token,exp:Math.floor(Date.now()/1000)+(+j.expires_in||3600),email:(j.user&&j.user.email)||(AUTH&&AUTH.email)||'',uid:(j.user&&j.user.id)||(AUTH&&AUTH.uid)||''};saveAuth()}
 async function sbToken(){
   if(!AUTH)return null;
+  const stored=()=>{try{return JSON.parse(ls.get('qutoof-auth')||'null')}catch(e){return null}};
+  {const st=stored();if(st&&st.uid===AUTH.uid&&st.exp>AUTH.exp)AUTH=st}
   if(AUTH.exp-90>Date.now()/1000)return AUTH.at;
   if(!sbRefreshP)sbRefreshP=(async()=>{
-    try{const r=await fetch(SB.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:AUTH.rt})});
-      if(r.status===400||r.status===401||r.status===403){sbSignOut(true);return null}
+    const used=AUTH.rt;
+    try{const r=await fetch(SB.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:used})});
+      if(r.status===400||r.status===401||r.status===403){const st=stored();if(st&&st.rt&&st.rt!==used){AUTH=st;return AUTH.at}sbSignOut(true);return null}
       if(!r.ok)return null;
       setAuth(await r.json());return AUTH.at}
     catch(e){return null}finally{sbRefreshP=null}})();
@@ -1133,17 +1176,33 @@ async function sbApi(path,opt={},auth=true){
   if(auth){const t=await sbToken();if(!t)throw {code:AUTH?'offline':'revoked'};h.Authorization='Bearer '+t}
   let r;try{r=await fetch(SB.url+path,Object.assign({},opt,{headers:h}))}catch(e){throw {code:'offline'}}
   if(!r.ok){let j={};try{j=await r.json()}catch(e){}
-    if(auth&&r.status===401){AUTH.exp=0;saveAuth()}
+    if(auth&&r.status===401&&AUTH){AUTH.exp=0;saveAuth()}
     throw {code:j.error_code||j.code||('http_'+r.status),status:r.status}}
   const t=await r.text();return t?JSON.parse(t):null;
 }
 // the adapter flush() writes through: DB.doc('data/users/<uid>/<key>').set(data)
 const SBDB={doc:p=>({set:async data=>{
-  const key=p.slice(p.lastIndexOf('/')+1);
-  try{await sbApi('/rest/v1/progress?on_conflict=user_id,doc',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:AUTH.uid,doc:key,data})})}
+  const key=p.slice(p.lastIndexOf('/')+1);let body=data;
+  try{
+    // read the server copy first: if another device changed this doc since we last saw it, fold its changes in
+    const rows=await sbApi('/rest/v1/progress?select=data&doc=eq.'+encodeURIComponent(key));
+    const r=rows&&rows[0]&&rows[0].data;
+    if(r&&!eqv(r,SBB[key])){body=merge3(key,SBB[key],data,r);const cur=docData(key),nl=merge3(key,SBB[key],cur,r);
+      if(!eqv(nl,cur)){applyRemote({id:key,data:()=>nl,exists:true});saveLocal();setTimeout(softRefresh,0)}}
+    if(!AUTH)throw {code:'revoked'};
+    await sbApi('/rest/v1/progress?on_conflict=user_id,doc',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:AUTH.uid,doc:key,data:body})})}
   catch(e){if(e.code==='offline'||e.status>=500){sbFails++;throw {code:'resource_exhausted'}}if(e.code==='revoked'||e.status===401||e.status===403)throw {code:'revoked'};throw e}
-  sbFails=0;ls.set('qutoof-sb-at',String(Date.now()));
+  sbFails=0;ls.set('qutoof-sb-at',String(Date.now()));SBB[key]=JSON.parse(JSON.stringify(body));saveB();sbPushed[key]=Date.now();
 }})};
+let SBB={};try{SBB=JSON.parse(ls.get('qutoof-sb-base')||'{}')||{}}catch(e){} // last server copy of each doc this device saw
+const saveB=()=>ls.set('qutoof-sb-base',JSON.stringify(SBB));
+const sbPushed={};
+const eqv=(a,b)=>canon(a)===canon(b);
+function m3(b,l,r){b=b||{};l=l||{};r=r||{};const o={};for(const k of new Set([...Object.keys(b),...Object.keys(l),...Object.keys(r)])){const v=eqv(l[k],b[k])?r[k]:l[k];if(v!==undefined)o[k]=v}return o}
+function merge3(key,b,l,r){b=b||{};l=l||{};r=r||{};
+  if(key==='meta')return m3(b,l,r);
+  if(key==='tm'){const o=Object.assign({},r.tm);for(const k in l.tm||{})if(!(o[k]>=l.tm[k]))o[k]=l.tm[k];return {tm:o}}
+  const o={};for(const f of new Set([...Object.keys(l),...Object.keys(r)]))o[f]=m3(b[f],l[f],r[f]);return o}
 const okDoc=id=>id==='meta'||id==='rv'||id==='tm'||/^p[12]-\d\d-(rs|n|h)$/.test(id);
 function sbMerge(id,v){ // first sign-in on this device: union, never drop either side
   if(id==='meta'){S.meta=Object.assign({},v||{},S.meta);markDirty('meta');return}
@@ -1169,13 +1228,23 @@ async function sbPull(){
   if(!DB||DB!==SBDB||!AUTH)return;
   if(sbPulling)return sbPulling;
   sbPulling=(async()=>{
-  sbPullAt=Date.now();
+  const t0=sbPullAt=Date.now();
   const rows=await sbApi('/rest/v1/progress?select=doc,data');
+  if(!AUTH||DB!==SBDB)return;
   const merged=ls.get('qutoof-sb-merged')===AUTH.uid;let changed=!merged;
+  if(!merged){const owner=ls.get('qutoof-sb-owner');
+    // another account used this device before: its progress is in that account; start this one clean instead of mixing them
+    if(owner&&owner!==AUTH.uid&&!S.dirty.length){S.books={};S.rv={};S.tm={};const m=S.meta;S.meta={size:m.size,sizefab:m.sizefab,theme:m.theme,org:m.org};SBB={}}}
   for(const row of rows||[]){if(!okDoc(row.doc))continue;
-    if(!merged)sbMerge(row.doc,row.data);
-    else if(!S.dirty.includes(row.doc)&&!inflight.has(row.doc)&&canon(row.data)!==canon(docData(row.doc))){applyRemote({id:row.doc,data:()=>row.data,exists:true});changed=true}}
+    if(!merged){sbMerge(row.doc,row.data);SBB[row.doc]=row.data;continue}
+    if((sbPushed[row.doc]||0)>=t0||inflight.has(row.doc))continue; // our own newer push already holds this doc
+    const cur=docData(row.doc);
+    if(!S.dirty.includes(row.doc)){if(!eqv(row.data,cur)){applyRemote({id:row.doc,data:()=>row.data,exists:true});changed=true}}
+    else{const m=merge3(row.doc,SBB[row.doc],cur,row.data);if(!eqv(m,cur)){applyRemote({id:row.doc,data:()=>m,exists:true});changed=true}}
+    SBB[row.doc]=row.data}
+  saveB();ls.set('qutoof-sb-owner',AUTH.uid);
   if(!merged){markAllLocal();ls.set('qutoof-sb-merged',AUTH.uid)}
+  if(changed&&IDX&&remapState(IDX.alias||{}))saveLocal();
   ls.set('qutoof-sb-at',String(Date.now()));
   dbReady=true;saveLocal();setSync(SYNC_MSG);
   if(S.dirty.length)flush();
@@ -1190,7 +1259,7 @@ async function sbStart(){
   try{await sbPull()}catch(e){if(e.code==='revoked'){sbSignOut(true);return}DB=SBDB;setSync(navigator.onLine===false?'محفوظ على هذا الجهاز · يُزامَن عند الاتصال':LOCAL_MSG);sbPaint()}
 }
 function sbSignOut(expired){
-  const tok=AUTH&&AUTH.at;AUTH=null;saveAuth();ls.set('qutoof-sb-merged','');ls.set('qutoof-sb-at','');sbJustIn=false;
+  const tok=AUTH&&AUTH.at;AUTH=null;saveAuth();ls.set('qutoof-sb-merged','');SBB={};saveB();ls.set('qutoof-sb-at','');sbJustIn=false;
   if(tok&&!expired)fetch(SB.url+'/auth/v1/logout',{method:'POST',headers:{apikey:SB.key,Authorization:'Bearer '+tok}}).catch(()=>{});
   DB=null;UID=null;dbReady=false;setSync(LOCAL_MSG);
   if(expired)toast('انتهى دخولك إلى حسابك؛ ادخل مرة أخرى لتستمر المزامنة');
@@ -1198,7 +1267,7 @@ function sbSignOut(expired){
 }
 // automatic sync: push follows every change (flush); pull on open, on return to the app, when back online, and every ~90 s while visible
 const sbAuto=()=>{if(!sbOn()||!AUTH)return;if(!dbReady)sbStart();else sbPull().catch(()=>{})};
-addEventListener('online',()=>{if(sbOn()&&AUTH){if(!dbReady)sbStart();else{flush();sbPull().catch(()=>{})}}sbPaint()});
+addEventListener('online',()=>{if(sbOn()&&AUTH){if(!dbReady)sbStart();else sbPull().catch(()=>flush())}sbPaint()});
 addEventListener('offline',()=>sbPaint());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;
   if(Date.now()-sbPullAt>10000)sbAuto();
@@ -1471,7 +1540,15 @@ async function shareImage(){
     if(window.claude){const dl=claude.use&&await claude.use('downloads');if(!dl){toast('تعذّر حفظ الصورة هنا؛ جرّبه من نسخة التطبيق');return}
       try{await dl.save({filename:name,data:blob});toast('حُفظت الصورة')}catch(e){if(!(e&&e.code==='declined'))toast('تعذّر حفظ الصورة')}return}
     const file=new File([blob],name,{type:'image/png'});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:APP_URL+'#p-'+id});return}catch(e){if(e&&e.name==='AbortError')return}}
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      const go=async()=>{try{await navigator.share({files:[file],text:APP_URL+'#p-'+id});return true}catch(e){return e&&e.name==='AbortError'?true:e&&e.name==='NotAllowedError'?'tap':false}};
+      const ua=navigator.userActivation,r=ua&&!ua.isActive?'tap':await go();
+      if(r===true)return;
+      if(r==='tap'){const old=$('#sharebox');if(old)old.remove();
+        const box=el('div',{class:'sharebox imgready',id:'sharebox',role:'dialog','aria-label':'الصورة جاهزة'},el('span',null,'الصورة جاهزة'),
+          el('button',{class:'primary',type:'button',onclick:()=>{box.remove();go()}},'شارك الصورة'),
+          el('button',{class:'linkbtn','aria-label':'إغلاق',onclick:()=>box.remove()},'✕'));
+        document.body.append(box);box.querySelector('.primary').focus({preventScroll:true});return}}
     const a=el('a',{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('حُفظت الصورة');
   }catch(e){toast('تعذّر تجهيز الصورة')}finally{imgBusy=false}
 }
@@ -1671,7 +1748,7 @@ function finish(id,next,re){
     if(re)re();return}
   {const org=curOrg(),g=ORG[org].groups[where(id,org).g];
     if(freshRead.has(id)&&groupIds(g).every(isRead)){freshRead.delete(id);finNext=next;location.hash='fin-'+org+'-'+g.key;return}}
-  if(next)location.hash='p-'+next;else{toast('أنهيت كل المنشورات في هذا الترتيب');if(!re)location.hash='home';else re()}
+  if(next){if(current.startsWith('p-')){if(navStack[navStack.length-1]===current)navStack.pop();location.replace('#p-'+next)}else location.hash='p-'+next}else{toast('أنهيت كل المنشورات في هذا الترتيب');if(!re)location.hash='home';else re()}
 }
 function swapTools(id){const t=$('#tools');if(!t)return;const bs=[...t.querySelectorAll('button')],i=bs.indexOf(document.activeElement);const n=postTools(id);t.replaceWith(n);if(i>=0){const b=n.querySelectorAll('button')[i];b&&b.focus({preventScroll:true})}}
 function postTools(id){
@@ -1705,8 +1782,7 @@ function resizeBy(dir){
 function szBadge(v,edge){let b=$('#szBadge');if(!b){b=el('div',{class:'szbadge',id:'szBadge','aria-live':'polite'});document.body.append(b)}
   b.textContent=AR(Math.round(v/SZ.base*100))+'٪'+(edge?(v<=SZ.min?' · أصغر حجم':' · أكبر حجم'):'');b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('on'),1100)}
 let fabT;function fabWake(){const f=$('#sizeFab');if(!f)return;f.classList.add('on');clearTimeout(fabT);fabT=setTimeout(()=>f.classList.remove('on'),3000)} // fades out so screenshots stay clean
-addEventListener('scroll',()=>{if($('#sizeFab'))fabWake()},{passive:true});
-document.addEventListener('click',e=>{if(!$('#sizeFab'))return;const a=$('#article');if((a&&a.contains(e.target)&&!String(getSelection()).trim())||e.target.closest('#sizeFab'))fabWake()});
+view().addEventListener('click',e=>{if(!$('#sizeFab'))return;const a=$('#article');if((a&&a.contains(e.target)&&!String(getSelection()).trim())||e.target.closest('#sizeFab'))fabWake()});
 function sizeFab(){
   if(S.meta.sizefab===false)return null;
   return el('div',{class:'sizefab',id:'sizeFab',role:'group','aria-label':'حجم الخط'},
@@ -1722,7 +1798,7 @@ function sizeTools(){
 const RX_LI=/^\s*(?:[-=•*]\s|\d{1,2}\s*[-.)]|(?:أول|ثاني|ثالث|رابع|خامس|سادس|سابع)اً?[:\s-])/;
 const RX_AYAH_P=/^\s*﴿[^﴾]{8,}﴾\s*(?:\[[^\]]{0,40}\]|\([^)]{0,40}\))?[\s.،]*$/;
 const RX_H=/^[^.!؟?،=\-]{3,45}:$/;
-const RX_DECOR=/(https?:\/\/\S+)|﴿[^﴾]*﴾|(?:^|(?<=\s))=(?=\s)/g;
+const RX_DECOR=/(https?:\/\/\S+)|﴿[^﴾]*﴾|(^|\s)=(?=\s)/g;
 function decorate(p,text){
   if(RX_LI.test(text))p.classList.add('li');else if(RX_H.test(text))p.classList.add('h');else if(RX_AYAH_P.test(text))p.classList.add('ayah-p');
   const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
@@ -1731,7 +1807,7 @@ function decorate(p,text){
     while((m=RX_DECOR.exec(t))){frag.append(t.slice(pos,m.index));const s=m[0];
       if(m[1])frag.append(el('a',{class:'url',href:s,target:'_blank',rel:'noopener',dir:'ltr'},s));
       else if(s.startsWith('﴿'))frag.append(el('span',{class:'ayah'},s));
-      else frag.append(el('span',{class:'imp'},s));
+      else{if(m[2])frag.append(m[2]);frag.append(el('span',{class:'imp'},'='))}
       pos=m.index+s.length;if(!s.length)RX_DECOR.lastIndex++}
     frag.append(t.slice(pos));n.replaceWith(frag)}
 }
@@ -1761,9 +1837,9 @@ addEventListener('scroll',()=>{
     document.documentElement.classList.toggle('hdr',!hd.classList.contains('hid')&&scrollY>160)}
    if(Math.abs(dy)>8)lastY=scrollY}
   trackPlace();
-  const id=current.slice(2);clearTimeout(posT);posT=setTimeout(()=>{if(current!=='p-'+id||!(BYID[id]&&BYID[id].n>4000))return;
+  const id=current.slice(2);clearTimeout(posT);posT=setTimeout(()=>{if(current!=='p-'+id||document.documentElement.scrollHeight<innerHeight*2.2)return;
     const ps=art.querySelectorAll('p');let i=0;for(;i<ps.length;i++)if(ps[i].getBoundingClientRect().bottom>8)break;
-    readPos[id]={i,f};ls.set('qutoof-pos',JSON.stringify(readPos))},400);
+    readPos[id]={i,f,t:Date.now()};{const ks=Object.keys(readPos);if(ks.length>300)ks.sort((a,b)=>(readPos[a].t||0)-(readPos[b].t||0)).slice(0,ks.length-300).forEach(k=>delete readPos[k])}ls.set('qutoof-pos',JSON.stringify(readPos))},400);
 },{passive:true});
 let lastY=0;
 /* v32: back to where I was — the anchor is the last place you paused to read; a long jump away offers the way back */
@@ -1784,13 +1860,17 @@ async function renderPost(id){
   const org=curOrg(),O=ORG[org],w=where(id,org),g=O.groups[w.g];
   const v=view();
   if(!POSTS[id]){v.replaceChildren(el('div',{class:'loading'},'جارٍ تحميل المنشور…'));try{await loadBook(fOf(id))}catch(e){v.replaceChildren(el('div',{class:'empty'},'تعذّر تحميل هذا المنشور. تحقق من الاتصال ثم أعد فتح الصفحة.'));return}if(current!=='p-'+id)return}
+  if(!POSTS[id]){const f=fOf(id);delete bookP[f];
+    try{if(navigator.serviceWorker&&navigator.serviceWorker.controller)await Promise.race([new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true})),sleep(2500)]);await loadBook(f,true)}catch(e){}
+    if(current!=='p-'+id)return;
+    if(!POSTS[id]){delete bookP[f];v.replaceChildren(el('div',{class:'empty'},'هذا المنشور جديد ولم يصل إلى هذا الجهاز بعد. أغلق التطبيق وافتحه مرة أخرى.'));return}}
   const post=POSTS[id];
   const gids=groupIds(g),gi=gids.indexOf(id);
   document.title=p.ti.slice(0,60);
   setLast(id);
   v.replaceChildren();
   v.append(el('section',{class:'post-head'},
-    el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة'),' / ',el('a',{href:'#g-'+org+'-'+g.key,onclick:()=>{scrollTarget=id}},groupLabel(org,g)),' / ',el('span',{class:'num'},AR(gi+1)+' من '+AR(gids.length)+(p.n>6000?' · نحو '+AR(mins(p.n))+' دقيقة':'')+(()=>{const left=gids.filter(x=>x!==id&&!isRead(x)).length;return left>0&&left<=5?' · بقي '+AR(left)+(org==='book'?' في هذا الباب':' هنا'):''})())),
+    el('div',{class:'crumbs'},el('a',{href:'#home'},'المكتبة'),' / ',el('a',{href:'#g-'+org+'-'+g.key,onclick:()=>{scrollTarget=id}},groupLabel(org,g)),' / ',el('span',{class:'num',style:'white-space:nowrap'},AR(gi+1)+' من '+AR(gids.length)+(p.n>6000?' · نحو '+AR(mins(p.n))+' دقيقة':'')+(()=>{const left=gids.filter(x=>x!==id&&!isRead(x)).length;return left>0&&left<=5?' · بقي '+AR(left)+(org==='book'?' في هذا الباب':' هنا'):''})())),
     el('h1',{class:'sr',tabindex:'-1'},p.ti),
     el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn(),shareBtn(id),snapBtn(id))),
     el('div',{class:'orn','aria-hidden':'true'},el('i')));
@@ -1833,7 +1913,7 @@ async function renderPost(id){
   document.documentElement.style.setProperty('--rp',0);
   let found=false;if(findWords){const ws=findWords;findWords=null;found=showFinds(v,art,ws)}
   const rp=readPos[id],f=typeof rp==='number'?rp:rp&&rp.f;
-  if(found);else if(navBack&&scrollMem['p-'+id]>0){const y=scrollMem['p-'+id];requestAnimationFrame(()=>scrollTo(0,y))}else if(f>0.03&&f<0.97&&!isRead(id)){requestAnimationFrame(()=>{const p=rp&&rp.i!=null&&art.querySelectorAll('p')[rp.i];if(p)p.scrollIntoView({block:'start'});else scrollTo(0,f*(document.documentElement.scrollHeight-innerHeight));toast('تابعت من حيث توقفت')})}else scrollTo(0,0);
+  if(found);else if(navBack&&scrollMem['p-'+id]>0){const y=scrollMem['p-'+id];requestAnimationFrame(()=>scrollTo(0,y))}else if(f>0.03&&f<0.97&&(!isRead(id)||(rp.t&&Date.now()-rp.t<12*3600e3))){requestAnimationFrame(()=>{const p=rp&&rp.i!=null&&art.querySelectorAll('p')[rp.i];if(p)p.scrollIntoView({block:'start'});else scrollTo(0,f*(document.documentElement.scrollHeight-innerHeight));toast('تابعت من حيث توقفت')})}else scrollTo(0,0);
   if(!firstRender){const h1=v.querySelector('h1');h1&&h1.focus({preventScroll:true})}
   if(next&&!POSTS[next])loadBook(fOf(next)).catch(()=>{});
   resetPlace();const here=current;setTimeout(()=>{if(current===here){anchorFor=here;anchorY=found?null:scrollY;if(found)anchorFor=null}},1200);
@@ -1863,7 +1943,7 @@ const RATES=[1,1.2,0.85];
 const QDIA=/[ؐ-ًؚ-ٰٟۖ-ۭـ﻿]/g;
 const qsk=t=>t.replace(QDIA,'').replace(/[أإآٱءؤئاىيوة]/g,'').replace(/[^ء-ي]/g,'');
 function speakable(s){return s.replace(/ﷺ/g,' صلى الله عليه وسلم ').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/https?:\/\/\S+/g,'').replace(/#([^\s#]+)/g,(m,x)=>x.replace(/_/g,' ')).replace(/[=*_~|<>]+/g,'، ').replace(/\s+/g,' ').trim()}
-function splitLong(t){if(t.length<=1800)return [t];const out=[];let cur='';for(const part of t.split(/(?<=[.!؟?،])\s+/)){if((cur+' '+part).length>1800&&cur){out.push(cur);cur=part}else cur=cur?cur+' '+part:part}if(cur)out.push(cur);return out.flatMap(x=>x.length>1800?x.match(/[\s\S]{1,1800}/g):[x])}
+function splitLong(t){if(t.length<=1800)return [t];const out=[];let cur='';const raw=t.split(/([.!؟?،])\s+/),parts=[];for(let i=0;i<raw.length;i+=2)parts.push(raw[i]+(raw[i+1]||''));for(const part of parts){if((cur+' '+part).length>1800&&cur){out.push(cur);cur=part}else cur=cur?cur+' '+part:part}if(cur)out.push(cur);return out.flatMap(x=>x.length>1800?x.match(/[\s\S]{1,1800}/g):[x])}
 function buildLines(){const art=$('#article');if(!art)return [];const pid=art.dataset.post,L=[];
   const say1=(t,key,s,e)=>{t=speakable(t);if(t.replace(/[\s،.:؛!؟\-–—()\[\]«»"]/g,'').length<2)return;for(const x of splitLong(t))L.push({text:x,key,s,e})};
   const say=(t,key,off)=>{if(!key||off==null)return say1(t,key);for(const m of t.matchAll(/[^.!؟?\n]+(?:[.!؟?]+|$)\s*/g)){const seg=m[0];const a=off+m.index+(seg.length-seg.trimStart().length);say1(seg,key,a,off+m.index+seg.trimEnd().length)}};
@@ -1969,12 +2049,13 @@ const hlBtn=el('button',{class:'primary',type:'button'});
 const hlCancel=el('button',{class:'iconbtn',type:'button'},'إلغاء');
 const hlImg=el('button',{class:'iconbtn',type:'button','aria-label':'شارك المحدَّد صورة'},'صورة');let barText='';
 const hlBar=el('div',{class:'hlbar',hidden:true,role:'toolbar','aria-label':'التظليل'},hlBtn,hlImg,hlCancel);
-for(const b of [hlBtn,hlCancel,hlImg]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('touchstart',e=>e.preventDefault(),{passive:false})}
-hlBtn.addEventListener('touchend',e=>{e.preventDefault();barAction&&barAction()});
+let tb0=null;const tapOk=e=>{const t=e.changedTouches[0];return !tb0||Math.hypot(t.clientX-tb0.x,t.clientY-tb0.y)<12};
+for(const b of [hlBtn,hlCancel,hlImg]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('touchstart',e=>{e.preventDefault();const t=e.touches[0];tb0={x:t.clientX,y:t.clientY}},{passive:false})}
+hlBtn.addEventListener('touchend',e=>{e.preventDefault();if(tapOk(e))barAction&&barAction()});
 hlBtn.addEventListener('click',()=>barAction&&barAction());
-hlCancel.addEventListener('touchend',e=>{e.preventDefault();hideBar();getSelection().removeAllRanges()});
+hlCancel.addEventListener('touchend',e=>{e.preventDefault();if(!tapOk(e))return;hideBar();getSelection().removeAllRanges()});
 hlCancel.addEventListener('click',()=>{hideBar();getSelection().removeAllRanges()});
-hlImg.addEventListener('touchend',e=>{e.preventDefault();shareImage()});
+hlImg.addEventListener('touchend',e=>{e.preventDefault();if(tapOk(e))shareImage()});
 hlImg.addEventListener('click',()=>shareImage());
 function showBar(label,fn,text){clearTimeout(hideT);hlBtn.textContent=label;barAction=fn;barText=(text||'').replace(/\s+/g,' ').trim();hlImg.hidden=!barText;hlBar.hidden=false}
 function hideBar(){document.querySelectorAll('mark.pick').forEach(x=>x.classList.remove('pick'));hlBar.hidden=true;selPieces=null;lastPieces=null;barAction=null}
@@ -2243,7 +2324,7 @@ function renderLog(){
 /* ---------- search ---------- */
 let searchQ='';try{searchQ=sessionStorage.getItem('qutoof-q')||''}catch(e){}
 let searchLimit=100;
-function parseQuery(q){const phrases=[];q=q.replace(/"([^"]+)"|«([^»]+)»/g,(_,a,b)=>{phrases.push(norm((a||b).trim()));return ' '});return phrases.concat(norm(q).split(/\s+/).filter(w=>w.length>1))}
+function parseQuery(q){const phrases=[];q=q.replace(/"([^"]+)"|«([^»]+)»/g,(_,a,b)=>{phrases.push(norm((a||b).trim()));return ' '});return phrases.concat(norm(q).split(/\s+/).filter(w=>w.length>1||/\d/.test(w)))}
 let searchSeq=0;
 async function renderSearch(){
   const tok=++searchSeq;
@@ -2309,7 +2390,7 @@ Promise.all([fetch('index.json').then(r=>r.json()),fetch('orgs.json').then(r=>r.
     LIN[og.key]=lin;}
   ORG.book.num=(g)=>'الباب '+(ARN[+g.key]||AR(g.key))+': ';
   ORG.book.badge=(g)=>AR(g.key);
-  if(S.v!==3){remapState(d.alias||{});S.v=3;saveLocal()}
+  {const n=remapState(d.alias||{});if(n||S.v!==3){S.v=3;saveLocal()}}
   for(const k of Object.keys(S.books))if(!/^p[12]-\d\d$/.test(k))delete S.books[k];
   render();startSync();strayNote();
   if(location.search.includes('qtest'))window.__qt={buildLines,markLine,LX,quoteCard,get barText(){return barText},hlImg};

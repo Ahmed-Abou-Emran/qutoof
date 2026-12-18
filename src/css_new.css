@@ -567,3 +567,19 @@ html.snapping,html.snapping body{overflow:hidden}
 .szbadge{position:fixed;left:54px;top:50%;transform:translateY(-50%);z-index:8;background:var(--ink);color:var(--bg);border-radius:999px;padding:4px 10px;font-size:.8rem;opacity:0;pointer-events:none;transition:opacity .2s}
 .szbadge.on{opacity:.92}
 @media print{.sizefab,.szbadge{display:none}}
+
+/* v51: image ready — second tap to share (iPhone needs a fresh tap after the image is drawn) */
+.sharebox.imgready{position:fixed;inset-inline:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:30;flex-direction:row;align-items:center;gap:10px;margin:0;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px rgb(0 0 0 / .18)}
+.sharebox.imgready span{flex:1}
+.sharebox.imgready .linkbtn{position:static}
+
+/* v51: phone layout */
+body{margin:0}
+.hl{color:inherit}
+.layoutbox .linkbtn,.sharepick .linkbtn{min-width:44px}
+.iconbtn{min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+@media (max-width:420px){.sub .bar .brand{display:none}.bar .search{min-width:96px}}
+@media (max-width:700px){
+  .sizefab{top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:none}
+  .szbadge{top:auto;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:none}
+}
