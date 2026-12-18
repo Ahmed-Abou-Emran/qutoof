@@ -556,3 +556,6 @@ html.snapping,html.snapping body{overflow:hidden}
 .acct .eyebrow{display:block;margin-bottom:2px}
 .acct input.code{flex:0 1 220px;text-align:center;letter-spacing:.35em;font-size:1.3rem;font-variant-numeric:tabular-nums}
 .acct .acctstat{color:var(--done);margin:6px 0 2px}
+
+/* v48: «حسابي» in the top bar */
+@media (max-width:420px){.bar .iconbtn{padding-inline:10px}.bar .search{min-width:0}}

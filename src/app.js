@@ -614,7 +614,10 @@ function holdText(){
 }
 function sbPaint(){const e=$('#acctStatus');if(e)e.textContent=sbStatusText();const h=$('#acctHold');if(h&&IDX)h.textContent=holdText()}
 const otpPending=()=>{try{const p=JSON.parse(ls.get('qutoof-otp')||'null');return p&&p.email&&Date.now()-p.t<3600e3?p:null}catch(e){return null}};
-function goAcct(){const b=$('#acctBox');if(!b)return;b.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>{const i=$('#acctCode')||$('#acctEmail');if(i)i.focus({preventScroll:true})},450)}
+function goAcct(){const b=$('#acctBox');if(!b){if(location.hash!=='#home'){location.hash='#home';setTimeout(goAcct,700)}return}b.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>{const i=$('#acctCode')||$('#acctEmail');if(i)i.focus({preventScroll:true})},450)}
+function acctTopBtn(){if(!sbOn()||$('#acctLink'))return;const sl=$('#savedLink');if(!sl)return;
+  sl.after(el('a',{class:'iconbtn',href:'#home',id:'acctLink',onclick:e=>{e.preventDefault();goAcct()}},'حسابي'))}
+acctTopBtn();
 function acctInvite(rd){ // calm one-liner near the top of home for readers without an account
   if(!sbOn()||AUTH)return null;
   const pend=otpPending();
@@ -651,7 +654,7 @@ function accountBox(){
       go.disabled=true;msg.textContent='جارٍ الإرسال…';
       try{await sbApi('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);ls.set('qutoof-otp',JSON.stringify({email,t:Date.now()}));step2()}catch(x){msg.textContent=SB_ERR(x.code);go.disabled=false}}},inp,go);
     box.replaceChildren(el('span',{class:'eyebrow'},'الخطوة ١ من ٢'),el('strong',null,'احفظ تقدّمك في حسابك'),
-      el('p',{class:'muted'},'تقدّمك الآن على هذا الجهاز وحده، وإن مُسحت بيانات المتصفح أو غيّرت هاتفك ضاع. اكتب بريدك فنرسل إليك رمزًا من ستة أرقام، بلا كلمة مرور، فيُحفظ المقروء والمهم والملاحظات والتظليل في حسابك ويعود إليك على أي جهاز.'),f,msg);
+      el('p',{class:'muted'},'تقدّمك الآن على هذا الجهاز وحده، وإن مُسحت بيانات المتصفح أو غيّرت هاتفك ضاع. اكتب بريدك فنرسل إليك رمزًا من ستة أرقام، بلا كلمة مرور، فيُحفظ المقروء والمهم والملاحظات والتظليل في حسابك ويعود إليك على أي جهاز. وإن دخلت من قبل على جهاز آخر فاكتب البريد نفسه، فيعود إليك ما حفظته هناك.'),f,msg);
   };
   const step2=()=>{
     const pend=otpPending();if(pend)email=pend.email;
@@ -680,15 +683,16 @@ function accountBox(){
 
 /* ---------- v29: download every post for offline reading (web app only) ---------- */
 let offBusy=false;
-async function offCache(){if(!('caches' in window))return null;let ks=(await caches.keys()).filter(k=>k.startsWith('qutoof-'));if(!ks.length&&navigator.serviceWorker){await Promise.race([navigator.serviceWorker.ready,sleep(4000)]);ks=(await caches.keys()).filter(k=>k.startsWith('qutoof-'))}return ks.length?caches.open(ks[ks.length-1]):null}
+async function offCache(){if(!('caches' in window)||!navigator.serviceWorker)return null;if(!navigator.serviceWorker.controller)await Promise.race([navigator.serviceWorker.ready,sleep(4000)]);return navigator.serviceWorker.controller?caches.open('qutoof-content'):null}
 const allBookFiles=()=>[...new Set(Object.keys(BYID).map(fOf))];
 function offlineBox(){
   if(window.claude||!('serviceWorker' in navigator)||!('caches' in window))return null;
   const msg=el('p',{class:'muted'},'المنشورات التي فتحتها تبقى معك دون اتصال. حمّل الباقي لتقرأ الكتاب كله في أي مكان.');
   const btn=el('button',{class:'listenbtn',type:'button',onclick:()=>downloadAll(btn,msg)},'حمّل كل المنشورات');
   const box=el('section',{class:'movebox',id:'offlineBox'},el('strong',null,'القراءة دون اتصال'),msg,el('div',{class:'row'},btn));
-  (async()=>{try{const c=await offCache();if(!c)return;const files=allBookFiles();let have=0;for(const f of files)if(await c.match(new URL('books/'+f+'.json',location.href).href))have++;
-    if(have===files.length){msg.textContent='كل المنشورات محفوظة على هذا الجهاز؛ تقرؤها دون اتصال.';btn.hidden=true}}catch(e){}})();
+  (async()=>{try{const c=await offCache();if(!c)return;const files=allBookFiles();let have=0;for(const f of files)if(await c.match(new URL('books/'+f+'.json',location.href).href,{ignoreSearch:true}))have++;
+    if(have===files.length){msg.textContent='كل المنشورات محفوظة على هذا الجهاز؛ تقرؤها دون اتصال.';btn.hidden=true}
+    else if(ls.get('qutoof-offall')==='1'&&navigator.onLine!==false)downloadAll(btn,msg)}catch(e){}})(); // after an update: quietly fetch what changed
   return box;
 }
 async function downloadAll(btn,msg){
@@ -697,7 +701,7 @@ async function downloadAll(btn,msg){
     const c=await offCache();if(!c){msg.textContent='لم يجهز التطبيق بعد للتحميل. أعد فتح الصفحة ثم حاول.';return}
     try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
     const files=allBookFiles();let done=0,fail=0;const imgs=new Set();
-    const get=async url=>{const u=new URL(url,location.href).href;let r=await c.match(u);if(!r){const res=await fetch(u,{cache:'no-cache'});if(!res.ok)throw new Error(res.status);await c.put(u,res.clone());r=res}return r};
+    const get=async url=>{const u=new URL(url,location.href).href;const m=await c.match(u,{ignoreSearch:true});if(m)return m;const res=await fetch(u);if(!res.ok)throw new Error(res.status);return res}; // the service worker stores it
     for(const f of files){
       msg.textContent='جارٍ التحميل… '+AR(done+1)+' من '+AR(files.length);
       try{const a=await (await get('books/'+f+'.json')).json();for(const x of a){POSTS[x.id]=x;for(const b of x.b)for(const l of b.p)if(l.charCodeAt(0)===0&&l.length>5)imgs.add('img/'+l.slice(5))}}catch(e){fail++}
@@ -705,7 +709,7 @@ async function downloadAll(btn,msg){
     }
     let i=0;for(const u of imgs){i++;if(i%5===0)msg.textContent='جارٍ تحميل الصور… '+AR(i)+' من '+AR(imgs.size);try{await get(u)}catch(e){fail++}}
     if(fail){msg.textContent='تعذّر تحميل '+AR(fail)+' ملفًا. تحقق من الاتصال ثم اضغط مرة أخرى.';btn.disabled=false}
-    else{msg.textContent='كل المنشورات محفوظة على هذا الجهاز؛ تقرؤها دون اتصال.';btn.hidden=true}
+    else{msg.textContent='كل المنشورات محفوظة على هذا الجهاز؛ تقرؤها دون اتصال.';btn.hidden=true;ls.set('qutoof-offall','1')}
   }finally{offBusy=false;if(!btn.hidden)btn.disabled=false}
 }
 
@@ -910,6 +914,7 @@ function renderHome(){
     fresh?el('div',{class:'welcome'},
       el('p',null,'أهلًا بك. هنا منشورات الشيخ أحمد سالم وتعليقاته، مرتّبة كتابًا من اثني عشر بابًا يبدأ بالأصول وينتهي بالتطبيق.'),
       el('p',null,'اقرأ على مهلك؛ منشور أو اثنان في الجلسة يكفيان. وفي آخر كل منشور وقفة قصيرة تكتب فيها ما فهمته في سطر، فيبقى معك.'),
+      sbOn()&&!AUTH?el('p',{class:'muted'},'لك تقدّم على جهاز آخر؟ ',el('a',{href:'#home',onclick:e=>{e.preventDefault();goAcct()}},'ادخل ببريدك ليعود إليك ↓')):null,
       el('p',{class:'muted'},'ما تقرؤه وتظلّله وتكتبه يُحفظ لك وحدك. ',el('a',{href:'#howto',onclick:e=>{e.preventDefault();const h=$('#howto');h&&h.scrollIntoView({block:'start'})}},'طريقة القراءة ↓'))):null,
     fresh||S.meta.quiet?null:el('div',{class:'row'},el('div',{class:'meter',role:'progressbar','aria-label':'نسبة ما قرأت','aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':Math.round(pct),'aria-valuetext':AR(Math.round(pct))+'٪، '+AR(all.rd)+' من '+AR(all.tot)},el('i',{style:'width:'+pct+'%'})),el('span',{class:'num muted'},AR(Math.round(pct))+'٪')),
     fresh||S.meta.quiet?null:el('div',{class:'overall'},
