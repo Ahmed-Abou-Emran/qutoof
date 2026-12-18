@@ -296,6 +296,7 @@ function render(){
   if(h.startsWith('b-')){reroute('g-src-'+h.slice(2));return}
   // v53: a link pasted from a chat app can carry a stray trailing character (#p-1cf499905d.) — open the post it names
   {const m=/^p-([0-9a-f]{10})./.exec(h);if(m){reroute('p-'+m[1]);return}}
+  {const m=/^([a-z][a-z0-9-]*?)[^a-z0-9-]+$/.exec(h);if(m&&m[1]!==h){reroute(m[1]);return}}
   if(h.startsWith('p-')&&IDX&&!BYID[h.slice(2)]){const nid=(IDX.alias||{})[h.slice(2)];reroute(nid&&BYID[nid]?'p-'+nid:'home');return}
   if(h.startsWith('p-')&&IDX&&!WHERE[curOrg()][h.slice(2)]){if(WHERE.book&&WHERE.book[h.slice(2)])setOrg('book');else{reroute('home');return}} // known to the index, missing from this arrangement
   if(h==='review'&&current!=='review')reviewQueue=null;
@@ -396,6 +397,7 @@ function softRefresh(){
 function renderFin(org,gkey){
   const O=ORG[org],gi=O.groups.findIndex(x=>x.key===gkey),g=O.groups[gi];if(!g){renderHome();return}
   const ids=groupIds(g),fw=ids.filter(id=>takeOf(id));
+  if(!ids.every(isRead)){location.replace('#g-'+org+'-'+gkey);return}
   const nx=finNext&&BYID[finNext]?finNext:nextUnreadAfter(org,ids[ids.length-1]);
   const nw=nx&&where(nx,org),ng=nw&&O.groups[nw.g];
   document.title='أتممت: '+g.title+' — القطوف';
@@ -627,6 +629,7 @@ const SBDB={doc:p=>({set:async data=>{
   catch(e){if(e.code==='offline'||e.status>=500||e.status===401){sbFails++;throw {code:'resource_exhausted'}}if(e.code==='revoked'||e.status===403)throw {code:'revoked'};if(e.status===400||e.status===413)throw {code:'rejected'};throw e}
   sbFails=0;ls.set('qutoof-sb-at',String(Date.now()));SBB[key]=JSON.parse(JSON.stringify(body));saveB();sbPushed[key]=Date.now();
 }})};
+const forgetHW=()=>ls.set('qutoof-sb-hw','');
 let SBB={};try{SBB=JSON.parse(ls.get('qutoof-sb-base')||'{}')||{}}catch(e){} // last server copy of each doc this device saw
 const saveB=()=>ls.set('qutoof-sb-base',JSON.stringify(SBB));
 const sbPushed={};
@@ -678,7 +681,9 @@ async function sbPull(){
   if(sbPulling)return sbPulling;
   sbPulling=(async()=>{
   const t0=sbPullAt=Date.now();
-  const rows=await sbApi('/rest/v1/progress?select=doc,data');
+  let hw=null;try{hw=JSON.parse(ls.get('qutoof-sb-hw')||'null')}catch(e){}
+  const inc=hw&&hw.uid===AUTH.uid&&hw.t&&ls.get('qutoof-sb-merged')===AUTH.uid&&Date.now()-(hw.full||0)<864e5;
+  const rows=await sbApi('/rest/v1/progress?select=doc,data,updated_at'+(inc?'&updated_at=gt.'+encodeURIComponent(hw.t):''));
   if(!AUTH||DB!==SBDB)return;
   const merged=ls.get('qutoof-sb-merged')===AUTH.uid;let changed=!merged;
   if(!merged){const owner=ls.get('qutoof-sb-owner');
@@ -691,6 +696,8 @@ async function sbPull(){
     if(!S.dirty.includes(row.doc)){if(!eqv(row.data,cur)){applyRemote({id:row.doc,data:()=>row.data,exists:true});changed=true}}
     else{const m=merge3(row.doc,SBB[row.doc],cur,row.data);if(!eqv(m,cur)){applyRemote({id:row.doc,data:()=>m,exists:true});changed=true}}
     SBB[row.doc]=row.data}
+  {let top=inc?hw.t:'';for(const row of rows||[])if(row.updated_at&&(!top||Date.parse(row.updated_at)>Date.parse(top)||(Date.parse(row.updated_at)===Date.parse(top)&&row.updated_at>top)))top=row.updated_at;
+   if(top)ls.set('qutoof-sb-hw',JSON.stringify({uid:AUTH.uid,t:top,full:inc?hw.full:Date.now()}))}
   saveB();ls.set('qutoof-sb-owner',AUTH.uid);
   if(!merged){markAllLocal();ls.set('qutoof-sb-merged',AUTH.uid)}
   if(changed&&IDX&&remapState(IDX.alias||{}))saveLocal();
@@ -708,7 +715,7 @@ async function sbStart(){
   try{await sbPull()}catch(e){if(e.code==='revoked'){sbSignOut(true);return}DB=SBDB;setSync(navigator.onLine===false?'محفوظ على هذا الجهاز · يُزامَن عند الاتصال':LOCAL_MSG);sbPaint()}
 }
 function sbSignOut(expired){
-  const tok=AUTH&&AUTH.at;AUTH=null;saveAuth();ls.set('qutoof-sb-merged','');SBB={};saveB();ls.set('qutoof-sb-at','');sbJustIn=false;
+  const tok=AUTH&&AUTH.at;AUTH=null;saveAuth();ls.set('qutoof-sb-merged','');SBB={};saveB();forgetHW();ls.set('qutoof-sb-at','');sbJustIn=false;
   if(tok&&!expired)fetch(SB.url+'/auth/v1/logout',{method:'POST',headers:{apikey:SB.key,Authorization:'Bearer '+tok}}).catch(()=>{});
   DB=null;UID=null;dbReady=false;setSync(LOCAL_MSG);
   if(expired)toast('انتهى دخولك إلى حسابك؛ ادخل مرة أخرى لتستمر المزامنة');

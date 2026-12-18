@@ -11,7 +11,7 @@ for f in need:shutil.copy(SITE+'books/'+f+'.json',OUT+'/books/')
 for d in ['img','audio']:
   for f in os.listdir(SITE+d):shutil.copy(SITE+d+'/'+f,OUT+'/'+d+'/')
 for f in ['index.json','orgs.json','ayat.json','vindex.json']:shutil.copy(SITE+f,OUT+'/')
-for f in ['icon-192.png','icon-512.png','apple-touch-icon.png','favicon-32.png']:shutil.copy(ICON+f,OUT+'/')
+for f in ['icon-192.png','icon-512.png','apple-touch-icon.png','favicon-32.png','og.png']:shutil.copy(ICON+f,OUT+'/')
 page=open(SITE+'index.html').read()
 _h=hashlib.sha1((page+open(SITE+'index.json').read()+open(SITE+'ayat.json').read()+open(SITE+'vindex.json').read()).encode())
 for f in sorted(need):_h.update(open(SITE+'books/'+f+'.json','rb').read())
@@ -29,9 +29,12 @@ head='''<!doctype html>
 <meta property="og:title" content="القطوف — منشورات الشيخ أحمد سالم">
 <meta property="og:description" content="١٬٢٨٣ منشورًا للشيخ أحمد سالم وتعليقاته، مرتّبة كتابًا من اثني عشر بابًا للقراءة على مهل.">
 <meta property="og:url" content="https://ahmed-abou-emran.github.io/qutoof/">
-<meta property="og:image" content="https://ahmed-abou-emran.github.io/qutoof/icon-512.png">
+<meta property="og:image" content="https://ahmed-abou-emran.github.io/qutoof/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="القطوف: منشورات الشيخ أحمد سالم وتعليقاته">
 <meta property="og:locale" content="ar_AR">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://ahmed-abou-emran.github.io/qutoof/">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon-32.png" sizes="32x32">
