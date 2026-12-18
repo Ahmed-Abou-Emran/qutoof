@@ -16,12 +16,23 @@ page=open(SITE+'index.html').read()
 _h=hashlib.sha1((page+open(SITE+'index.json').read()+open(SITE+'ayat.json').read()+open(SITE+'vindex.json').read()).encode())
 for f in sorted(need):_h.update(open(SITE+'books/'+f+'.json','rb').read())
 ver=_h.hexdigest()[:10]
+for f in ['index.json','orgs.json']: # the app checks both carry the same build version (one from an old cache is fetched again)
+  j=json.load(open(OUT+'/'+f,encoding='utf-8'));j['ver']=ver;json.dump(j,open(OUT+'/'+f,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
 head='''<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="منشورات الشيخ أحمد سالم وتعليقاته، مرتّبة للقراءة والمراجعة.">
+<meta name="description" content="١٬٢٨٣ منشورًا للشيخ أحمد سالم وتعليقاته (٢٠٢٣–٢٠٢٦)، مرتّبة كتابًا من اثني عشر بابًا للقراءة على مهل.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="القطوف">
+<meta property="og:title" content="القطوف — منشورات الشيخ أحمد سالم">
+<meta property="og:description" content="١٬٢٨٣ منشورًا للشيخ أحمد سالم وتعليقاته، مرتّبة كتابًا من اثني عشر بابًا للقراءة على مهل.">
+<meta property="og:url" content="https://ahmed-abou-emran.github.io/qutoof/">
+<meta property="og:image" content="https://ahmed-abou-emran.github.io/qutoof/icon-512.png">
+<meta property="og:locale" content="ar_AR">
+<meta name="twitter:card" content="summary">
+<link rel="canonical" href="https://ahmed-abou-emran.github.io/qutoof/">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -36,14 +47,18 @@ head='''<!doctype html>
 lines=page.split('\n');hp=[];i=0
 while i<len(lines) and not lines[i].startswith('<style'):hp.append(lines[i]);i+=1
 body='\n'.join(lines[i:])
+noscript='<noscript><p style="padding:24px;font-family:serif">القطوف يحتاج إلى تفعيل JavaScript في المتصفح.</p></noscript>'
 reg='<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>'
-html=head+'\n'.join(hp)+'\n</head>\n<body>\n'+body+'\n'+reg+'\n</body>\n</html>\n'
+html=head+'\n'.join(hp)+'\n</head>\n<body>\n'+noscript+'\n'+body+'\n'+reg+'\n</body>\n</html>\n'
 open(OUT+'/index.html','w').write(html)
 man={"name":"القطوف — منشورات الشيخ أحمد سالم","short_name":"القطوف","lang":"ar","dir":"rtl","start_url":"./#home","scope":"./","display":"standalone",
  "background_color":"#F7F2E8","theme_color":"#2E5B45",
  "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
 json.dump(man,open(OUT+'/manifest.webmanifest','w'),ensure_ascii=False,indent=1)
-sw=open(S+'scripts/sw_template.js').read().replace('__VER__',ver)
+_hs={}
+for d in ['books','img']:
+  for f in sorted(os.listdir(OUT+'/'+d)):_hs[d+'/'+f]=hashlib.sha1(open(OUT+'/'+d+'/'+f,'rb').read()).hexdigest()[:10]
+sw=open(S+'scripts/sw_template.js').read().replace('__VER__',ver).replace('__HASHES__',json.dumps(_hs,separators=(',',':')))
 open(OUT+'/sw.js','w').write(sw)
 open(OUT+'/.nojekyll','w').write('')
 print('built',ver,len(need),'book files')
