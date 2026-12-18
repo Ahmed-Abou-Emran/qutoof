@@ -1229,12 +1229,12 @@ function accountBox(){
   const box=el('section',{class:'movebox acct',id:'acctBox'});
   const msg=el('p',{class:'muted',role:'status'});
   if(AUTH){
-    box.append(el('strong',null,'حسابك'),
+    box.append(...[el('strong',null,'حسابك'),
       el('p',{class:'muted'},'دخلت ببريد ',el('bdi',null,AUTH.email),'. ما تقرؤه وتحفظه وتكتبه يُحفظ في حسابك وحده، ويظهر على أي جهاز تدخل منه بهذا البريد. لا شيء عليك فعله.'),
       el('p',{class:'acctstat',id:'acctStatus',role:'status'},sbStatusText()),
       el('p',{class:'muted',id:'acctHold'},holdText()),
       sbJustIn?el('p',{class:'muted'},'جمعنا ما كان على هذا الجهاز مع ما في حسابك، ولم يُمحَ شيء.'):null,
-      el('div',{class:'row'},el('button',{class:'linkbtn',type:'button',onclick:()=>sbSignOut(false)},'اخرج من الحساب')));
+      el('div',{class:'row'},el('button',{class:'linkbtn',type:'button',onclick:()=>sbSignOut(false)},'اخرج من الحساب'))].filter(Boolean));
     return box;
   }
   let email='';
