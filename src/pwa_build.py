@@ -16,8 +16,17 @@ page=open(SITE+'index.html').read()
 _h=hashlib.sha1((page+open(SITE+'index.json').read()+open(SITE+'ayat.json').read()+open(SITE+'vindex.json').read()).encode())
 for f in sorted(need):_h.update(open(SITE+'books/'+f+'.json','rb').read())
 ver=_h.hexdigest()[:10]
+def _imgd(): # pixel size of each post image, so the page reserves the space before it loads
+  import subprocess;d={}
+  for f in sorted(os.listdir(OUT+'/img')):
+    o=subprocess.run(['sips','-g','pixelWidth','-g','pixelHeight',OUT+'/img/'+f],capture_output=True,text=True).stdout
+    m=re.findall(r'pixel(?:Width|Height): (\d+)',o)
+    if len(m)==2:d[f]=[int(m[0]),int(m[1])]
+  return d
 for f in ['index.json','orgs.json']: # the app checks both carry the same build version (one from an old cache is fetched again)
-  j=json.load(open(OUT+'/'+f,encoding='utf-8'));j['ver']=ver;json.dump(j,open(OUT+'/'+f,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
+  j=json.load(open(OUT+'/'+f,encoding='utf-8'));j['ver']=ver
+  if f=='index.json':j['imgd']=_imgd()
+  json.dump(j,open(OUT+'/'+f,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
 head='''<!doctype html>
 <html lang="ar" dir="rtl">
 <head>

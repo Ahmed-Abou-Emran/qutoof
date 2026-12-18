@@ -1164,7 +1164,7 @@ function renderGroup(org,gkey){
     el('div',{class:'row'},el('div',{class:'meter','aria-hidden':'true'},el('i',{id:'gmeter',style:'width:'+(st.tot?st.rd/st.tot*100:0)+'%'})),el('span',{class:'num muted',id:'gcount'},countText(st))),
     gact(),
     st.tot>40?el('details',{class:'jumpd'},el('summary',null,'اذهب إلى رقم…'),
-      el('form',{class:'jump',onsubmit:e=>{e.preventDefault();const n=+digitsOf(jumpIn.value).replace(/\D/g,'');const id=groupIds(g)[n-1];if(!id){toast('لا يوجد منشور بهذا الرقم. الأرقام من ١ إلى '+AR(st.tot)+'.');return}fs.f='all';renderGroup(org,gkey);const r=view().querySelector('[data-id="'+id+'"]');if(r){r.scrollIntoView({block:'center'});r.querySelector('a').focus({preventScroll:true})}}},el('label',{for:'jump'},'رقم المنشور'),jumpIn,el('button',{class:'iconbtn',type:'submit'},'اذهب'))):null));
+      el('form',{class:'jump',onsubmit:e=>{e.preventDefault();const n=+digitsOf(jumpIn.value).replace(/\D/g,'');const id=groupIds(g)[n-1];if(!id){toast('لا يوجد منشور بهذا الرقم. الأرقام من ١ إلى '+AR(st.tot)+'.');return}fs.f='all';groupAll=true;renderGroup(org,gkey);const r=view().querySelector('[data-id="'+id+'"]');if(r){r.scrollIntoView({block:'center'});r.querySelector('a').focus({preventScroll:true})}}},el('label',{for:'jump'},'رقم المنشور'),jumpIn,el('button',{class:'iconbtn',type:'submit'},'اذهب'))):null));
   // counters follow a ✓ pressed in the list
   groupUpd=()=>{const c=$('#gcount');if(!c)return;{const ga=$('.gactions');if(ga)ga.replaceWith(gact())}const x=stats(groupIds(g));c.textContent=countText(x);const m=$('#gmeter');if(m)m.style.width=(x.tot?x.rd/x.tot*100:0)+'%';
     document.querySelectorAll('.sec-h .cnt[data-sec]').forEach(n=>{const ss=stats(g.sections[+n.dataset.sec].ids);n.textContent=ss.rd?AR(ss.rd)+' / '+AR(ss.tot):AR(ss.tot)})};
@@ -1172,15 +1172,16 @@ function renderGroup(org,gkey){
     if(fw.length)v.append(el('details',{class:'fawaid'},el('summary',null,'فوائدك من '+(org==='book'?'هذا الباب':'هذا القسم')+' ('+AR(fw.length)+')'),
       el('p',{class:'muted',style:'margin:0 0 8px;font-size:.82rem'},'اقرأها معًا: ما الذي يجمعها؟'),
       el('ol',null,fw.map(id=>el('li',null,el('span',{class:'takeaway'},takeOf(id)),' ',el('a',{href:'#p-'+id,class:'m'},'المنشور ←'))))))}
-  let num=0,shown=0;
+  let num=0,shown=0;const later=[],eager=!!scrollTarget||groupAll||refreshing||navBack;groupAll=false;const tok=++groupTok;
+  const put=(o,mk)=>{if(!eager&&shown>=150)later.push([o,mk]);else o.append(mk())};
   for(const [si,sec] of g.sections.entries()){
     const ol=el('ol',{class:'list',role:'list'});
-    const startNum=num;
-    sec.ids.forEach((id,j)=>{num++;
-      if(sec.ids.length>80&&j%50===0)ol.append(el('li',{class:'chunk-h','aria-hidden':'true'},AR(num)+'–'+AR(Math.min(startNum+sec.ids.length,num+49))));
+    const startNum=num,before=shown;
+    sec.ids.forEach((id,j)=>{num++;const n=num;
+      if(sec.ids.length>80&&j%50===0)put(ol,()=>el('li',{class:'chunk-h','aria-hidden':'true'},AR(n)+'–'+AR(Math.min(startNum+sec.ids.length,n+49))));
       if(fs.f==='unread'&&isRead(id))return;if(fs.f==='read'&&!isRead(id))return;if(fs.f==='saved'&&!isSaved(id))return;if(fs.f==='later'&&!isLater(id))return;
-      ol.append(row(id,num,{showNote:true,org}));shown++;});
-    if(!ol.querySelector('.item'))continue;
+      put(ol,()=>row(id,n,{showNote:true,org}));shown++;});
+    if(shown===before)continue;
     if(sec.title){const ss=stats(sec.ids);v.append(el('div',{class:'sec-h'},el('h2',null,sec.title),el('span',{class:'cnt','data-sec':si},ss.rd?AR(ss.rd)+' / '+AR(ss.tot):AR(ss.tot))))}
     v.append(ol);
   }
@@ -1192,7 +1193,10 @@ function renderGroup(org,gkey){
     v.append(ol);
   }
   if(scrollTarget){const r=v.querySelector('[data-id="'+scrollTarget+'"]');scrollTarget=null;if(r)setTimeout(()=>r.scrollIntoView({block:'center'}),0)}
+  // the rest of a long list follows in small steps, so the page answers at once
+  if(later.length){const step=()=>{if(tok!==groupTok)return;const t0=performance.now();while(later.length&&performance.now()-t0<12){const [o,mk]=later.shift();if(!o.isConnected){later.length=0;return}o.append(mk())}if(later.length)setTimeout(step,16)};setTimeout(step,30)}
 }
+let groupAll=false,groupTok=0;
 let scrollTarget=null,findWords=null,refreshing=false;
 
 /* ---------- reader ---------- */
@@ -1388,7 +1392,7 @@ async function renderPost(id){
     const txt=el('div',{class:'text'});
     b.p.forEach((line,pi)=>{
       if(line==='\x00HR'){txt.append(el('div',{class:'orn',role:'separator'},el('i')));return}
-      if(line.charCodeAt(0)===0){txt.append(el('img',{src:'img/'+line.slice(5),alt:'صورة من المنشور',loading:'lazy'}));return}
+      if(line.charCodeAt(0)===0){const nm=line.slice(5),wh=IDX.imgd&&IDX.imgd[nm];txt.append(el('img',{src:'img/'+nm,alt:'صورة من المنشور',loading:'lazy',width:wh?wh[0]:null,height:wh?wh[1]:null}));return}
       txt.append(paraNode(line,bi,pi,hl.filter(x=>x[0]===bi&&x[1]===pi)));
     });
     if(b.t==='post')art.append(txt);else art.append(el('section',{class:'block '+b.t},el('div',{class:'lab',role:'heading','aria-level':'2'},LABEL[b.t]),txt));
