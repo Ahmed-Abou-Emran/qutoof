@@ -945,7 +945,8 @@ function installHint(){
   const box=el('section',{class:'install',id:'installHint'},
     el('div',{class:'stack',style:'gap:4px;min-width:0'},el('strong',null,'ضع القطوف على شاشتك الرئيسية'),
       installEvt?el('span',{class:'muted'},'تفتح كتطبيق بأيقونتها، وتقرأ ما فتحته من قبل دون اتصال.')
-      :ios?el('span',{class:'muted'},'في Safari: اضغط زر المشاركة ',el('span',{'aria-hidden':'true'},'⬆︎'),' ثم «إضافة إلى الشاشة الرئيسية».')
+      :ios?(/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)?el('span',{class:'muted'},'اضغط زر المشاركة ',el('span',{'aria-hidden':'true'},'⬆︎'),' في شريط العنوان، ثم انزل في القائمة واختر «إضافة إلى الشاشة الرئيسية».')
+        :el('span',{class:'muted'},'في Safari: اضغط «•••» أسفل الشاشة (أو زر المشاركة ',el('span',{'aria-hidden':'true'},'⬆︎'),')، ثم «مشاركة» إن ظهرت، ثم انزل في القائمة واختر «إضافة إلى الشاشة الرئيسية»، ثم «إضافة». وإن فتحت الرابط من تيليجرام أو واتساب فافتحه في Safari أولًا؛ من داخلهما لا تظهر الإضافة.'))
       :el('span',{class:'muted'},'من قائمة المتصفح ⋮ اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».')),
     installEvt?el('button',{class:'primary',onclick:async()=>{installEvt.prompt();const r=await installEvt.userChoice.catch(()=>null);installEvt=null;if(r&&r.outcome==='accepted')box.remove()}},'ثبّت'):null,
     el('button',{class:'linkbtn','aria-label':'إخفاء','title':'إخفاء',onclick:()=>{ls.set('qutoof-install-off','1');box.remove()}},'✕'));
