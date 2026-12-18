@@ -583,3 +583,5 @@ body{margin:0}
   .sizefab{top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:none}
   .szbadge{top:auto;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:none}
 }
+/* v52: five filter chips fit one row on a 360px phone */
+@media (max-width:400px){.seg{gap:5px}.seg>button{padding-inline:10px}}

@@ -907,14 +907,19 @@ async function quoteCard({ quote, source, url }) {
   return new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error('toBlob failed'))), 'image/png'));
 }
 
-let imgBusy=false;
+let imgBusy=false,cardPre=null,cardT=null;
+function cardFor(){const art=$('#article');if(!art||!barText)return null;
+  const id=art.dataset.post,org=curOrg(),w=where(id,org),g=ORG[org].groups[w.g],key=id+'|'+barText;
+  if(!cardPre||cardPre.key!==key){const c={key,p:quoteCard({quote:barText,source:'الشيخ أحمد سالم · '+groupLabel(org,g),url:APP_URL.replace(/^https:\/\//,'').replace(/\/$/,'')})};c.p.catch(()=>{if(cardPre===c)cardPre=null});cardPre=c}
+  return cardPre.p}
+function cardSoon(){clearTimeout(cardT);if(!barText||window.claude||!navigator.canShare)return;cardT=setTimeout(()=>{if(!hlBar.hidden&&barText)cardFor()},700)}
 async function shareImage(){
   const art=$('#article');if(!art||!barText||imgBusy)return;imgBusy=true;
   const id=art.dataset.post,org=curOrg(),w=where(id,org),g=ORG[org].groups[w.g];
-  const quote=barText,name='qutoof-'+id+'.png';
+  const name='qutoof-'+id+'.png',ready=cardFor();
   hideBar();getSelection().removeAllRanges();toast('جارٍ تجهيز الصورة…');
   try{
-    const blob=await quoteCard({quote,source:'الشيخ أحمد سالم · '+groupLabel(org,g),url:APP_URL.replace(/^https:\/\//,'').replace(/\/$/,'')});
+    const blob=await ready;
     if(window.claude){const dl=claude.use&&await claude.use('downloads');if(!dl){toast('تعذّر حفظ الصورة هنا؛ جرّبه من نسخة التطبيق');return}
       try{await dl.save({filename:name,data:blob});toast('حُفظت الصورة')}catch(e){if(!(e&&e.code==='declined'))toast('تعذّر حفظ الصورة')}return}
     const file=new File([blob],name,{type:'image/png'});
@@ -1221,6 +1226,7 @@ addEventListener('scroll',()=>{
 },{passive:true});
 let lastY=0;
 /* v32: back to where I was — the anchor is the last place you paused to read; a long jump away offers the way back */
+const COARSE=matchMedia('(pointer:coarse)').matches;
 let anchorY=null,dwellT=null,anchorFor=null,returning=0;
 const backPill=el('button',{class:'backpill',type:'button',hidden:true,onclick:()=>{const y=anchorY;backPill.hidden=true;returning=Date.now();if(y!=null)scrollTo({top:y,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}},'↩ عُد إلى حيث كنت');
 document.body.append(backPill);
@@ -1229,7 +1235,7 @@ function trackPlace(){
   if(LX.state!=='idle'){anchorY=scrollY;backPill.hidden=true;return}
   if(returning){if(Date.now()-returning<1500&&Math.abs(scrollY-anchorY)>.5*innerHeight)return;returning=0}
   const far=Math.abs(scrollY-anchorY),H=innerHeight;
-  if(backPill.hidden){clearTimeout(dwellT);dwellT=setTimeout(()=>{if(backPill.hidden&&anchorFor===current)anchorY=scrollY},3000);if(far>1.5*H)backPill.hidden=false}
+  if(backPill.hidden){clearTimeout(dwellT);dwellT=setTimeout(()=>{if(backPill.hidden&&anchorFor===current)anchorY=scrollY},1500);if(far>(COARSE?2.5:1.5)*H)backPill.hidden=false}
   else{if(far<.5*H){backPill.hidden=true;anchorY=scrollY}clearTimeout(dwellT);dwellT=setTimeout(()=>{if(anchorFor===current){anchorY=scrollY;backPill.hidden=true}},25000)}
 }
 function resetPlace(){backPill.hidden=true;clearTimeout(dwellT);anchorY=null;anchorFor=null}
@@ -1435,7 +1441,7 @@ hlCancel.addEventListener('touchend',e=>{e.preventDefault();if(!tapOk(e))return;
 hlCancel.addEventListener('click',()=>{hideBar();getSelection().removeAllRanges()});
 hlImg.addEventListener('touchend',e=>{e.preventDefault();if(tapOk(e))shareImage()});
 hlImg.addEventListener('click',()=>shareImage());
-function showBar(label,fn,text){clearTimeout(hideT);hlBtn.textContent=label;barAction=fn;barText=(text||'').replace(/\s+/g,' ').trim();hlImg.hidden=!barText;hlBar.hidden=false}
+function showBar(label,fn,text){clearTimeout(hideT);hlBtn.textContent=label;barAction=fn;barText=(text||'').replace(/\s+/g,' ').trim();hlImg.hidden=!barText;hlBar.hidden=false;cardSoon()}
 function hideBar(){document.querySelectorAll('mark.pick').forEach(x=>x.classList.remove('pick'));hlBar.hidden=true;selPieces=null;lastPieces=null;barAction=null}
 function doHighlight(){const art=$('#article');const pcs=selPieces||lastPieces;if(!art||!pcs)return;const id=art.dataset.post;addHL(id,pcs);hideBar();getSelection().removeAllRanges();redrawArticle(id);toast('تم التظليل')}
 document.addEventListener('selectionchange',()=>{
@@ -1451,7 +1457,7 @@ document.addEventListener('selectionchange',()=>{
   }
   if(!pieces.length)return;
   selPieces=pieces;lastPieces=pieces;
-  const txt=pieces.map(x=>x[4]).join(' ');if(barAction!==doHighlight)showBar('ظلّل المحدَّد',doHighlight,txt);else{clearTimeout(hideT);barText=txt.replace(/\s+/g,' ').trim()}
+  const txt=pieces.map(x=>x[4]).join(' ');if(barAction!==doHighlight)showBar('ظلّل المحدَّد',doHighlight,txt);else{clearTimeout(hideT);barText=txt.replace(/\s+/g,' ').trim();cardSoon()}
 });
 function markAction(m){
   const art=$('#article');if(!art)return;const p=m.closest('p[data-b]');const id=art.dataset.post;
