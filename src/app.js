@@ -57,13 +57,14 @@ const LOCAL_MSG='محفوظ على هذا الجهاز', SYNC_MSG='محفوظ ف
 const SYNC_NOTE={local:'تقدّمك ومحفوظاتك تُحفظ في هذا المتصفح فقط؛ اقرأ من نفس الجهاز لتجدها، ولا تمسح بيانات المتصفح.',sync:'تقدّمك ومحفوظاتك تُحفظ في حسابك على Claude، خاصّة بك وحدك، وتظهر على أي جهاز.'};
 let MODE='local', DB=null, UID=null, dbReady=false, unsub=null, writing=false, flushT=null;
 const inflight=new Set();
-function setSync(t){$('#sync').textContent=t;MODE=t===SYNC_MSG?'sync':'local';const n=$('#syncNote');if(n)n.textContent=SYNC_NOTE[MODE]}
+function setSync(t){$('#sync').textContent=t;MODE=t===SYNC_MSG?'sync':'local';const n=$('#syncNote');if(n)n.textContent=SYNC_NOTE[MODE]+(MODE==='local'&&typeof sbOn==='function'&&sbOn()?' أو ادخل ببريدك في «احفظ تقدّمك في حسابك» أسفل الصفحة ليبقى محفوظًا.':'')}
 function goLocal(){DB=null;if(unsub){try{unsub()}catch(e){}unsub=null}setSync(LOCAL_MSG)}
 const dver={};function markDirty(key){dver[key]=(dver[key]||0)+1;if(!S.dirty.includes(key))S.dirty.push(key);saveLocal();clearTimeout(flushT);flushT=setTimeout(flush,700)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const FATAL=['invalid_argument','quota_exceeded','revoked','not_granted','capability_disabled','capability_removed','transform_error'];
 async function flush(){
   if(!DB||!UID||!dbReady||writing)return;
+  if(DB===SBDB&&navigator.onLine===false)return;
   writing=true;
   try{
     while(DB&&S.dirty.length){
@@ -72,7 +73,7 @@ async function flush(){
       if(new TextEncoder().encode(JSON.stringify(data)).length>240000){toast('ملاحظات هذا القسم كبيرة جدًا للمزامنة؛ محفوظة على هذا الجهاز');S.dirty.push(S.dirty.shift());break}
       inflight.add(key);
       try{await DB.doc('data/users/'+UID+'/'+key).set(data);if(dver[key]===ver)S.dirty=S.dirty.filter(x=>x!==key);else S.dirty.push(S.dirty.shift());saveLocal();setSync(SYNC_MSG)}
-      catch(e){const c=e&&e.code;if(FATAL.includes(c)){goLocal();break}await sleep(c==='resource_exhausted'?15000:2000+Math.random()*1000)}
+      catch(e){const c=e&&e.code;if(DB===SBDB&&c==='revoked'){sbSignOut(true);break}if(FATAL.includes(c)){goLocal();break}if(DB===SBDB&&sbFails>=3){sbFails=0;setTimeout(flush,60000);break}await sleep(c==='resource_exhausted'?15000:2000+Math.random()*1000)}
       finally{inflight.delete(key)}
     }
   }finally{writing=false}
@@ -97,7 +98,7 @@ function applyRemote(d){
   else if(kind==='h')b.h=JSON.parse(JSON.stringify(v.h||{}));
 }
 async function startSync(){
-  if(!window.claude||!window.claude.use){setSync(LOCAL_MSG);return}
+  if(!window.claude||!window.claude.use){if(sbOn()&&AUTH)return sbStart();setSync(LOCAL_MSG);return}
   const t=setTimeout(()=>{if(!dbReady)setSync(LOCAL_MSG)},10000);
   try{
     const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
@@ -496,6 +497,131 @@ async function importProgress(file){
 }
 
 
+
+/* ---------- v46: account sync for the web app (Supabase: email + 6-digit code, one row per state doc) ----------
+   Same doc keys as the Claude version (meta, rv, tm, <book>-rs/-n/-h), pushed by the same flush() through a tiny adapter.
+   The first sign-in on a device MERGES (union of read/saved/notes/highlights, max reading time) — it never overwrites. */
+const SB={url:'https://izstwwixuhhtvzctlkce.supabase.co',key:'sb_publishable_c5JbXCYXa4WYr6yaFWHpOw_yUZUq8Mo'};
+const sbOn=()=>!window.claude&&/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(SB.url)&&SB.key.length>20;
+let AUTH=null;try{AUTH=JSON.parse(ls.get('qutoof-auth')||'null')}catch(e){}
+const saveAuth=()=>ls.set('qutoof-auth',JSON.stringify(AUTH));
+let sbRefreshP=null,sbPullAt=0,sbFails=0;
+function setAuth(j){AUTH={at:j.access_token,rt:j.refresh_token,exp:Math.floor(Date.now()/1000)+(+j.expires_in||3600),email:(j.user&&j.user.email)||(AUTH&&AUTH.email)||'',uid:(j.user&&j.user.id)||(AUTH&&AUTH.uid)||''};saveAuth()}
+async function sbToken(){
+  if(!AUTH)return null;
+  if(AUTH.exp-90>Date.now()/1000)return AUTH.at;
+  if(!sbRefreshP)sbRefreshP=(async()=>{
+    try{const r=await fetch(SB.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:AUTH.rt})});
+      if(r.status===400||r.status===401||r.status===403){sbSignOut(true);return null}
+      if(!r.ok)return null;
+      setAuth(await r.json());return AUTH.at}
+    catch(e){return null}finally{sbRefreshP=null}})();
+  return sbRefreshP;
+}
+async function sbApi(path,opt={},auth=true){
+  const h=Object.assign({apikey:SB.key,'Content-Type':'application/json'},opt.headers||{});
+  if(auth){const t=await sbToken();if(!t)throw {code:AUTH?'offline':'revoked'};h.Authorization='Bearer '+t}
+  let r;try{r=await fetch(SB.url+path,Object.assign({},opt,{headers:h}))}catch(e){throw {code:'offline'}}
+  if(!r.ok){let j={};try{j=await r.json()}catch(e){}
+    if(auth&&r.status===401){AUTH.exp=0;saveAuth()}
+    throw {code:j.error_code||j.code||('http_'+r.status),status:r.status}}
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+// the adapter flush() writes through: DB.doc('data/users/<uid>/<key>').set(data)
+const SBDB={doc:p=>({set:async data=>{
+  const key=p.slice(p.lastIndexOf('/')+1);
+  try{await sbApi('/rest/v1/progress?on_conflict=user_id,doc',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:AUTH.uid,doc:key,data})})}
+  catch(e){if(e.code==='offline'||e.status>=500){sbFails++;throw {code:'resource_exhausted'}}if(e.code==='revoked'||e.status===401||e.status===403)throw {code:'revoked'};throw e}
+  sbFails=0;
+}})};
+const okDoc=id=>id==='meta'||id==='rv'||id==='tm'||/^p[12]-\d\d-(rs|n|h)$/.test(id);
+function sbMerge(id,v){ // first sign-in on this device: union, never drop either side
+  if(id==='meta'){S.meta=Object.assign({},v||{},S.meta);markDirty('meta');return}
+  if(id==='rv'){const r=(v&&v.rv)||{};for(const k in r)if(!S.rv[k]&&BYID[k])S.rv[k]=r[k];markDirty('rv');return}
+  if(id==='tm'){const r=(v&&v.tm)||{};for(const k in r)if(typeof r[k]==='number'&&!(S.tm[k]>=r[k]))S.tm[k]=r[k];markDirty('tm');return}
+  const i=id.lastIndexOf('-'),k=id.slice(0,i),kind=id.slice(i+1),b=bk(k);v=v||{};
+  if(kind==='rs'){for(const f of 'rsl'){const m=v[f]||{};for(const pid in m){if(!BYID[pid])continue;if(!(pid in b[f]))b[f][pid]=m[pid];else if(f==='r'&&typeof m[pid]==='number'&&m[pid]<b[f][pid])b[f][pid]=m[pid]}}}
+  else if(kind==='n'){for(const f of 'nf'){const m=v[f]||{};for(const pid in m){const rv=String(m[pid]||'').trim(),lv=String(b[f][pid]||'').trim();if(!BYID[pid]||!rv)continue;if(!lv)b[f][pid]=rv;else if(!lv.includes(rv)&&!rv.includes(lv))b[f][pid]=f==='n'?rv+'\n\n'+lv:lv;else if(rv.length>lv.length)b[f][pid]=rv}}}
+  else if(kind==='h'){const m=v.h||{};for(const pid in m){if(!BYID[pid]||!Array.isArray(m[pid]))continue;const cur=b.h[pid]||[];const seen=new Set(cur.map(x=>x.slice(0,4).join(',')));for(const x of m[pid])if(Array.isArray(x)&&!seen.has(x.slice(0,4).join(','))){cur.push(x);seen.add(x.slice(0,4).join(','))}if(cur.length)b.h[pid]=cur}}
+  markDirty(id);
+}
+function markAllLocal(){ // everything this device holds goes up once after the merge
+  for(const k of Object.keys(S.books)){const b=S.books[k];
+    if(['r','s','l'].some(f=>b[f]&&Object.keys(b[f]).length))markDirty(k+'-rs');
+    if(['n','f'].some(f=>b[f]&&Object.keys(b[f]).length))markDirty(k+'-n');
+    if(b.h&&Object.keys(b.h).length)markDirty(k+'-h')}
+  if(Object.keys(S.rv).length)markDirty('rv');if(Object.keys(S.tm).length)markDirty('tm');if(Object.keys(S.meta).length)markDirty('meta');
+}
+async function sbPull(){
+  if(!DB||DB!==SBDB||!AUTH)return;
+  sbPullAt=Date.now();
+  const rows=await sbApi('/rest/v1/progress?select=doc,data');
+  const merged=ls.get('qutoof-sb-merged')===AUTH.uid;
+  for(const row of rows||[]){if(!okDoc(row.doc))continue;
+    if(!merged)sbMerge(row.doc,row.data);
+    else if(!S.dirty.includes(row.doc)&&!inflight.has(row.doc))applyRemote({id:row.doc,data:()=>row.data,exists:true});}
+  if(!merged){markAllLocal();ls.set('qutoof-sb-merged',AUTH.uid)}
+  dbReady=true;saveLocal();applySize();setSync(SYNC_MSG);
+  if(S.dirty.length)flush();
+  softRefresh();
+}
+async function sbStart(){
+  if(!sbOn()||!AUTH){setSync(LOCAL_MSG);return}
+  DB=SBDB;UID=AUTH.uid;dbReady=false;setSync('جارٍ المزامنة…');
+  try{await sbPull()}catch(e){if(e.code==='revoked'){sbSignOut(true);return}DB=SBDB;setSync(navigator.onLine===false?'محفوظ على هذا الجهاز · يُزامَن عند الاتصال':LOCAL_MSG)}
+}
+function sbSignOut(expired){
+  const tok=AUTH&&AUTH.at;AUTH=null;saveAuth();ls.set('qutoof-sb-merged','');
+  if(tok&&!expired)fetch(SB.url+'/auth/v1/logout',{method:'POST',headers:{apikey:SB.key,Authorization:'Bearer '+tok}}).catch(()=>{});
+  DB=null;UID=null;dbReady=false;setSync(LOCAL_MSG);
+  if(expired)toast('انتهى دخولك إلى حسابك؛ ادخل مرة أخرى لتستمر المزامنة');
+  const a=$('#acctBox');if(a)a.replaceWith(accountBox());
+}
+addEventListener('online',()=>{if(sbOn()&&AUTH){if(!dbReady)sbStart();else flush()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sbOn()&&AUTH&&Date.now()-sbPullAt>30000){if(dbReady)sbPull().catch(()=>{});else sbStart()}});
+
+const SB_ERR=c=>({over_email_send_rate_limit:'أرسلنا رموزًا كثيرة إلى هذا البريد. انتظر دقيقة ثم أعد المحاولة.',http_429:'محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.',otp_expired:'الرمز غير صحيح أو انتهت مدته. اطلب رمزًا جديدًا.',otp_disabled:'الدخول بالرمز غير مفعّل بعد.',email_address_invalid:'هذا البريد غير صحيح.',validation_failed:'تحقّق من البريد والرمز.',offline:'لا اتصال بالإنترنت الآن. حاول حين تتصل.'}[c]||'تعذّر ذلك الآن. حاول بعد قليل.');
+function accountBox(){
+  if(!sbOn())return null;
+  const box=el('section',{class:'movebox acct',id:'acctBox'});
+  const msg=el('p',{class:'muted',role:'status'});
+  if(AUTH){
+    box.append(el('strong',null,'حسابك'),
+      el('p',{class:'muted'},'تقدّمك محفوظ في حسابك ',el('bdi',null,AUTH.email),'، ويعود إليك على أي هاتف تدخل منه بهذا البريد.'),msg,
+      el('div',{class:'row'},
+        el('button',{class:'listenbtn',type:'button',onclick:async e=>{e.target.disabled=true;msg.textContent='جارٍ المزامنة…';try{await flush();await sbPull();msg.textContent='تمّت المزامنة.'}catch(x){msg.textContent=SB_ERR(x.code)}e.target.disabled=false}},'زامِن الآن'),
+        el('button',{class:'linkbtn',type:'button',onclick:()=>sbSignOut(false)},'اخرج من الحساب')));
+    return box;
+  }
+  let email='';
+  const step1=()=>{
+    const inp=el('input',{type:'email',id:'acctEmail',autocomplete:'email',inputmode:'email',dir:'ltr',placeholder:'name@example.com','aria-label':'بريدك الإلكتروني',value:email});
+    const go=el('button',{class:'primary',type:'submit'},'أرسل الرمز');
+    const f=el('form',{class:'row acctform',onsubmit:async e=>{e.preventDefault();email=inp.value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){msg.textContent=SB_ERR('email_address_invalid');return}
+      go.disabled=true;msg.textContent='جارٍ الإرسال…';
+      try{await sbApi('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);step2()}catch(x){msg.textContent=SB_ERR(x.code);go.disabled=false}}},inp,go);
+    box.replaceChildren(el('strong',null,'احفظ تقدّمك في حسابك'),
+      el('p',{class:'muted'},'تقدّمك الآن في هذا المتصفح وحده؛ إن مُسحت بياناته أو غيّرت هاتفك ضاع. ادخل ببريدك ليُحفظ المقروء والمحفوظ والملاحظات والتظليل في حسابك ويعود إليك على أي جهاز. نرسل إليك رمزًا من ٦ أرقام، بلا كلمة مرور.'),f,msg);
+  };
+  const step2=()=>{
+    const inp=el('input',{type:'text',id:'acctCode',autocomplete:'one-time-code',inputmode:'numeric',maxlength:'10',dir:'ltr',placeholder:'١٢٣٤٥٦','aria-label':'الرمز'});
+    const go=el('button',{class:'primary',type:'submit'},'ادخل');
+    let wait=60;const again=el('button',{class:'linkbtn',type:'button',disabled:true,onclick:async()=>{again.disabled=true;msg.textContent='جارٍ الإرسال…';try{await sbApi('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);msg.textContent='أرسلنا رمزًا جديدًا.';wait=60;tick()}catch(x){msg.textContent=SB_ERR(x.code);again.disabled=false}}},'أعد الإرسال');
+    const tick=()=>{again.textContent=wait>0?'أعد الإرسال بعد '+AR(wait):'أعد الإرسال';again.disabled=wait>0;if(wait-->0&&box.isConnected)setTimeout(tick,1000)};
+    const f=el('form',{class:'row acctform',onsubmit:async e=>{e.preventDefault();const token=inp.value.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,'');if(token.length<6){msg.textContent='اكتب الرمز كاملًا كما وصلك.';return}
+      go.disabled=true;msg.textContent='جارٍ الدخول…';
+      try{const j=await sbApi('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:'email',email,token})},false);setAuth(j);ls.set('qutoof-sb-merged','');
+        msg.textContent='جارٍ جمع تقدّمك…';await sbStart();box.replaceWith(accountBox());toast('دخلت إلى حسابك؛ تقدّمك محفوظ فيه الآن')}
+      catch(x){msg.textContent=SB_ERR(x.code);go.disabled=false}}},inp,go);
+    box.replaceChildren(el('strong',null,'اكتب الرمز'),
+      el('p',{class:'muted'},'أرسلنا رمزًا إلى ',el('bdi',null,email),'. إن لم تجده فانظر في «الرسائل غير المرغوب فيها».'),f,msg,
+      el('div',{class:'row'},again,el('button',{class:'linkbtn',type:'button',onclick:step1},'غيّر البريد')));
+    tick();setTimeout(()=>inp.focus(),50);
+  };
+  step1();return box;
+}
+
+
 /* ---------- v29: download every post for offline reading (web app only) ---------- */
 let offBusy=false;
 async function offCache(){if(!('caches' in window))return null;let ks=(await caches.keys()).filter(k=>k.startsWith('qutoof-'));if(!ks.length&&navigator.serviceWorker){await Promise.race([navigator.serviceWorker.ready,sleep(4000)]);ks=(await caches.keys()).filter(k=>k.startsWith('qutoof-'))}return ks.length?caches.open(ks[ks.length-1]):null}
@@ -780,7 +906,7 @@ function renderHome(){
       el('dt',null,'المراجعة'),el('dd',{style:'margin:0'},'تعود إليك المنشورات المهمة بعد يوم ثم ٣ ثم ٧ ثم ٢١ ثم ٦٠ يومًا، خمسة في اليوم.'),
       el('dt',null,'ملاحظة'),el('dd',{style:'margin:0'},'اكتب ما شئت تحت أي منشور، ويظهر مع المحفوظ.'),
       el('dt',null,'الحفظ'),el('dd',{style:'margin:0',id:'syncNote'},SYNC_NOTE[MODE]))),
-    offlineBox(),moveBox());
+    accountBox(),offlineBox(),moveBox());
 }
 
 /* ---------- group (chapter / topic / period / section) ---------- */

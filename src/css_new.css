@@ -544,3 +544,8 @@ html.snapping,html.snapping body{overflow:hidden}
 
 /* v45: separate-browser note */
 .install.stray{border-inline-start-color:var(--star)}
+
+/* v46: account box */
+.acct .acctform{flex-wrap:wrap}
+.acct .acctform input{flex:1 1 200px;min-width:0;border:1px solid var(--muted);background:var(--bg);border-radius:999px;padding:8px 14px;font-size:max(16px,1rem)}
+.acct [role=status]:empty{display:none}
