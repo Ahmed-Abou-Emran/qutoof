@@ -565,6 +565,9 @@ html.snapping,html.snapping body{overflow:hidden}
 .snapbar .snapnote:empty{display:none}
 @media (prefers-reduced-motion:reduce){.snapbar{transition:none}}
 
+/* v45: separate-browser note */
+.install.stray{border-inline-start-color:var(--star)}
+
 </style>
 
 <div id="app" dir="rtl" lang="ar">
@@ -931,6 +934,21 @@ function installHint(){
   return box;
 }
 
+
+/* v45: a link opened from Telegram/WhatsApp lands in that app's own browser (or Safari), whose storage is separate and empty.
+   Say so, so an empty page isn't mistaken for lost progress. */
+function hasProgress(){for(const k in S.books){const b=S.books[k];for(const f of 'rsnhfl')if(b[f]&&Object.keys(b[f]).length)return true}return Object.keys(S.tm||{}).length>0||Object.keys(S.rv||{}).length>0}
+function strayNote(){
+  if(window.claude||matchMedia('(display-mode: standalone)').matches||navigator.standalone)return;
+  const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/i.test(navigator.userAgent);
+  if(!ios&&!android||hasProgress()||$('#strayNote'))return;
+  try{if(sessionStorage.getItem('qutoof-stray-off'))return}catch(e){}
+  const box=el('div',{class:'wrap',id:'strayNote'},el('section',{class:'install stray',role:'note'},
+    el('div',{class:'stack',style:'gap:4px;min-width:0'},el('strong',null,'هذه نافذة متصفح، لا تطبيق القطوف'),
+      el('span',{class:'muted'},'إن كنت وضعت القطوف على شاشتك الرئيسية فتقدّمك وملاحظاتك محفوظة هناك كما هي. افتحه من أيقونته لتجدها؛ وما تعلّمه في هذه النافذة لا ينتقل إليه.')),
+    el('button',{class:'linkbtn','aria-label':'إخفاء',title:'إخفاء',onclick:()=>{try{sessionStorage.setItem('qutoof-stray-off','1')}catch(e){}box.remove()}},'✕')));
+  view().before(box);
+}
 
 /* ---------- v28: share a post, move progress between devices ---------- */
 const APP_URL='https://ahmed-abou-emran.github.io/qutoof/';
@@ -2052,7 +2070,7 @@ Promise.all([fetch('index.json').then(r=>r.json()),fetch('orgs.json').then(r=>r.
   ORG.book.badge=(g)=>AR(g.key);
   if(S.v!==3){remapState(d.alias||{});S.v=3;saveLocal()}
   for(const k of Object.keys(S.books))if(!/^p[12]-\d\d$/.test(k))delete S.books[k];
-  render();startSync();
+  render();startSync();strayNote();
   if(location.search.includes('qtest'))window.__qt={buildLines,markLine,LX,quoteCard,get barText(){return barText},hlImg};
 }).catch(()=>{view().replaceChildren(el('div',{class:'empty'},'تعذّر تحميل الفهرس. أعد فتح الصفحة.'))});
 })();

@@ -541,3 +541,6 @@ html.snapping,html.snapping body{overflow:hidden}
 .snapbar .snapnote{flex-basis:100%;text-align:center;font-size:.78rem;color:var(--muted)}
 .snapbar .snapnote:empty{display:none}
 @media (prefers-reduced-motion:reduce){.snapbar{transition:none}}
+
+/* v45: separate-browser note */
+.install.stray{border-inline-start-color:var(--star)}
