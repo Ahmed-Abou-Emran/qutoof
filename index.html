@@ -600,6 +600,7 @@ html.snapping,html.snapping body{overflow:hidden}
 document.documentElement.lang='ar';document.documentElement.dir='rtl';
 const $=s=>document.querySelector(s);
 const el=(tag,attrs,...kids)=>{const e=document.createElement(tag);if(attrs)for(const k in attrs){const v=attrs[k];if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?'':v)}for(const k of kids.flat()){if(k==null||k===false)continue;e.append(k.nodeType?k:document.createTextNode(String(k)))}return e};
+const add=(n,...k)=>n.append(...k.flat().filter(x=>x!=null&&x!==false)); // native append prints null; skip empties
 const ICON={
   star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z"/></svg>',
   starOn:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z"/></svg>',
@@ -999,7 +1000,7 @@ function snapView(id){
   const size=d=>{manual=true;F=Math.max(8,Math.min(40,F+d));inner.style.fontSize=F+'px';note.textContent='';show()};
   const close=()=>{clearTimeout(hideT);ov.remove();document.documentElement.classList.remove('snapping');removeEventListener('resize',onRs);const b=$('.snapbtn');b&&b.focus()};
   const onRs=()=>{if(!manual)fit()};
-  bar.append(el('button',{type:'button','aria-label':'تصغير الخط',onclick:e=>{e.stopPropagation();size(-1)}},'أ−'),
+  add(bar,el('button',{type:'button','aria-label':'تصغير الخط',onclick:e=>{e.stopPropagation();size(-1)}},'أ−'),
     el('button',{type:'button','aria-label':'تكبير الخط',onclick:e=>{e.stopPropagation();size(1)}},'أ+'),
     el('button',{type:'button',onclick:e=>{e.stopPropagation();fit();show()}},'ملء الشاشة'),
     hasC?el('button',{type:'button','aria-pressed':'false',onclick:e=>{e.stopPropagation();withC=!withC;e.currentTarget.setAttribute('aria-pressed',String(withC));fill();fit();show()}},'مع التعليقات'):null,
@@ -1479,7 +1480,7 @@ function planBox(all){
       p?el('button',{class:'chip',type:'button',onclick:()=>{delete S.meta.plan;markDirty('meta');render()}},'أوقف الخطة'):null))};
   if(!p){box.classList.add('off');box.append(el('button',{class:'linkbtn',type:'button',onclick:choose},'خطة قراءة يومية (اختيارية)'));return box}
   const today=logCounts().today,left=all.tot-all.rd,done=today>=p.n;
-  box.append(
+  add(box,
     el('div',{class:'row',style:'justify-content:space-between;gap:8px'},el('strong',null,done?'أتممت قراءة اليوم. ما زاد فهو خير.':'اليوم: قرأت '+AR(today)+' من '+AR(p.n)),
       el('button',{class:'linkbtn',type:'button',onclick:choose},'غيّر')),
     left?el('p',{class:'muted'},'بقدر '+postsWord(p.n)+' في اليوم تُتمّ الكتاب في '+finishIn(Math.ceil(left/p.n))+'.'):null);
@@ -1555,7 +1556,7 @@ function renderHome(){
       secs.length&&org==='book'?el('span',{class:'secs'},secs.join(' · ')):null));
   });
   v.append(list);
-  v.append(el('section',{class:'howto',id:'howto'},el('strong',null,'طريقة القراءة'),
+  add(v,el('section',{class:'howto',id:'howto'},el('strong',null,'طريقة القراءة'),
     el('dl',null,
       el('dt',null,'الترتيب'),el('dd',{style:'margin:0'},'اختر «ترتيب الكتاب» لتقرأ من الأصول إلى التطبيق، أو رتّب حسب زمن النشر أو الموضوع أو أقسام الجامع. تقدّمك واحد في كل الطرق.'),
       el('dt',null,'○ ✓'),el('dd',{style:'margin:0'},'علّم المنشور مقروءًا، أو اضغط «تمّ — التالي» في آخره.'),
