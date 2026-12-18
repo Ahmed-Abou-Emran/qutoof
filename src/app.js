@@ -203,6 +203,7 @@ function layoutBox(){
     seg('المسافة بين الأسطر','lh',[['s','أضيق'],['m','متوسطة'],['l','أوسع']]),
     seg('عرض السطر','mw',[['s','أقصر'],['m','متوسط'],['l','أطول']]),
     el('p',{class:'muted'},'عرض السطر يظهر أثره على الشاشات العريضة؛ على الهاتف يملأ النص الشاشة.'),
+    el('label',{class:'jswitch'},el('input',{type:'checkbox',checked:S.meta.sizefab!==false||null,onchange:e=>{S.meta.sizefab=e.target.checked;markDirty('meta');const f=$('#sizeFab');if(f)f.remove();if(e.target.checked){const n=sizeFab();if(n)view().append(n)}}}),' أزرار أ+ وأ− على جانب الشاشة وأنت تقرأ'),
     'wakeLock' in navigator&&!wakeBad?el('label',{class:'jswitch'},el('input',{type:'checkbox',checked:S.meta.wake!==false||null,onchange:e=>{S.meta.wake=e.target.checked;markDirty('meta');wakeSync()}}),' أبقِ الشاشة مضاءة وأنت تقرأ'):null);
   const h=$('.post-head');(h||view()).append(box);box.querySelector('.seg button[aria-pressed=true]').focus();
 }
@@ -1080,10 +1081,36 @@ function postTools(id){
     btn('notes',null,'فائدة',icon('note'),()=>{const b=$('#reflect');if(!b)return;if(takeOf(id)&&!editing.has(id)){b.scrollIntoView({block:'center'});return}if(!understood.get(id))understood.set(id,'clear');b.redraw();b.scrollIntoView({block:'center'});const f=$('#take-'+id);if(f)f.focus({preventScroll:true})}),
     btn('go',null,next?'تمّ — التالي':'تمّ',icon('next'),()=>finish(id,next,re))));
 }
+
+/* v50: resize in small steps from anywhere in a post, keeping what you look at in place */
+const SZ={min:.8,max:1.9,step:.05,base:1.2};
+let szT;
+function resizeBy(dir){
+  const cur=S.meta.size||SZ.base,nx=Math.min(SZ.max,Math.max(SZ.min,+(cur+dir*SZ.step).toFixed(2)));
+  if(nx===cur){szBadge(cur,true);return}
+  // the block at ~35% of the screen height is the reader's anchor
+  let a=null;const art=$('#article');
+  if(art){const y=innerHeight*.35;for(const b of art.querySelectorAll('p,li,blockquote,figure,h2,h3,h4,.text>div')){if(b.querySelector('p,li,blockquote,figure'))continue;const r=b.getBoundingClientRect();if(r.bottom>y&&r.height){a=b;break}}}
+  const t0=a?a.getBoundingClientRect().top:0;
+  S.meta.size=nx;applySize();
+  if(a&&a.isConnected){const t1=a.getBoundingClientRect().top;scrollBy(0,t1-t0)}
+  szBadge(nx,false);clearTimeout(szT);szT=setTimeout(()=>markDirty('meta'),600);
+}
+function szBadge(v,edge){let b=$('#szBadge');if(!b){b=el('div',{class:'szbadge',id:'szBadge','aria-live':'polite'});document.body.append(b)}
+  b.textContent=AR(Math.round(v/SZ.base*100))+'٪'+(edge?(v<=SZ.min?' · أصغر حجم':' · أكبر حجم'):'');b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('on'),1100)}
+let fabT;function fabWake(){const f=$('#sizeFab');if(!f)return;f.classList.add('on');clearTimeout(fabT);fabT=setTimeout(()=>f.classList.remove('on'),3000)} // fades out so screenshots stay clean
+addEventListener('scroll',()=>{if($('#sizeFab'))fabWake()},{passive:true});
+document.addEventListener('click',e=>{if(!$('#sizeFab'))return;const a=$('#article');if((a&&a.contains(e.target)&&!String(getSelection()).trim())||e.target.closest('#sizeFab'))fabWake()});
+function sizeFab(){
+  if(S.meta.sizefab===false)return null;
+  return el('div',{class:'sizefab',id:'sizeFab',role:'group','aria-label':'حجم الخط'},
+    el('button',{type:'button','aria-label':'تكبير الخط قليلًا',onclick:()=>{resizeBy(1);fabWake()}},'أ+'),
+    el('button',{type:'button','aria-label':'تصغير الخط قليلًا',onclick:()=>{resizeBy(-1);fabWake()}},'أ−'));
+}
 function sizeTools(){
   return el('span',{class:'size',role:'group','aria-label':'حجم الخط'},
-    el('button',{'aria-label':'تصغير الخط',onclick:()=>{S.meta.size=Math.max(.95,+((S.meta.size||1.2)-.1).toFixed(2));applySize();markDirty('meta')}},'أ−'),
-    el('button',{'aria-label':'تكبير الخط',onclick:()=>{S.meta.size=Math.min(1.9,+((S.meta.size||1.2)+.1).toFixed(2));applySize();markDirty('meta')}},'أ+'),
+    el('button',{'aria-label':'تصغير الخط',onclick:()=>resizeBy(-1)},'أ−'),
+    el('button',{'aria-label':'تكبير الخط',onclick:()=>resizeBy(1)},'أ+'),
     el('button',{'aria-label':'تنسيق النص: المسافة بين الأسطر وعرض السطر',title:'تنسيق النص',onclick:layoutBox},'¶'));
 }
 const RX_LI=/^\s*(?:[-=•*]\s|\d{1,2}\s*[-.)]|(?:أول|ثاني|ثالث|رابع|خامس|سادس|سابع)اً?[:\s-])/;
@@ -1162,6 +1189,7 @@ async function renderPost(id){
     el('div',{class:'row ptools'},sizeTools(),themeBtn(),listenBtn(),shareBtn(id),snapBtn(id))),
     el('div',{class:'orn','aria-hidden':'true'},el('i')));
   {const t=$('#tools');if(t)t.remove();$('#app').append(postTools(id))}
+  {const f=sizeFab();if(f){v.append(f);setTimeout(fabWake,300)}}
   const art=el('article',{id:'article','data-post':id});
   const hl=anchoredHL(id,post);
   post.b.forEach((b,bi)=>{
