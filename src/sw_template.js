@@ -16,7 +16,7 @@ self.addEventListener('activate',e=>{e.waitUntil((async()=>{
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
   if(u.origin===location.origin){
-    if(u.pathname.includes('/audio/'))return;
+    if(u.pathname.includes('/audio/')||u.pathname.includes('/demo/'))return;   // the demo page and its clips are not part of the reader
     if(/\/(books|img)\//.test(u.pathname)){const key=keyOf(u);
       e.respondWith(caches.open(C).then(c=>(key&&r.cache!=='reload'?c.match(key):Promise.resolve(null)).then(m=>m||fetch(r,{cache:'no-cache'}).then(res=>{if(res.ok&&key)return c.put(key,res.clone()).then(()=>res,()=>res);return res}))));return}
     const net=fetch(r).then(res=>{if(res.ok){const c=res.clone();caches.open(V).then(x=>x.put(r,c))}return res});

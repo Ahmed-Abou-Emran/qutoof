@@ -5,6 +5,7 @@
 قارئٌ هادئ لمنشورات [الشيخ أحمد سالم](https://www.facebook.com/ahmd.salm.382858) وتعليقاته، جُمعت ورُتّبت كتابًا يُقرأ على مهل، ويُفهم ويُراجَع.
 
 - **افتح التطبيق:** https://ahmed-abou-emran.github.io/qutoof/
+- **جولة في القطوف** (مقاطع قصيرة لكل ميزة): https://ahmed-abou-emran.github.io/qutoof/demo/
 - **صفحة الشيخ على فيسبوك:** https://www.facebook.com/ahmd.salm.382858
 - **نسخة Claude** (تحفظ التقدّم في حساب Claude): https://claude.ai/artifact/MuoTXMJm7bGgPqQpYtuT7N
 
@@ -99,7 +100,7 @@
   - الأزرار تختفي وحدها بعد ثوانٍ، وتظهر بالضغط على النص: أ− وأ+، و«ملء الشاشة»، و«مع التعليقات»، والخروج.
   - إن كان المنشور أطول من شاشة يبقى الخط مقروءًا ويُقسَم على لقطتين أو أكثر، والمنشورات الطويلة جدًا مشاركتها نصًّا أنسب.
 - **من رابط في تيليجرام أو واتساب:** يفتح الرابط في متصفح ذلك التطبيق، وتخزينه منفصل عن القطوف المثبّت. فمن يصل إلى منشور بلا أي تقدّم يجد تحته سطرًا يعرّفه بالقطوف و«ابدأ من أوله». وفي الصفحة الرئيسية، مع إرشاد التثبيت، سطر واحد: «سبق أن وضعت القطوف على شاشتك الرئيسية؟ تقدّمك هناك كما هو؛ افتحه من أيقونته.»
-- **صفحة «حسابي»** (في الشريط العلوي لكل صفحة): الدخول ببريدك، وروابط «رحلتك» و«سجل القراءة» و«المراجعة» و«فوائدي في صفحة واحدة» و«الآيات»، والمظهر، والقراءة دون اتصال، ونقل التقدّم، و«طريقة القراءة».
+- **صفحة «حسابي»** (في الشريط العلوي لكل صفحة): الدخول ببريدك، وروابط «رحلتك» و«سجل القراءة» و«المراجعة» و«فوائدي في صفحة واحدة» و«الآيات» و«جولة في القطوف»، والمظهر، والقراءة دون اتصال، ونقل التقدّم، و«طريقة القراءة».
 - **«احفظ تقدّمك في حسابك»:** في الترحيب على جهاز جديد: «لك تقدّم على جهاز آخر؟ ادخل ببريدك ليعود إليك». ودعوة هادئة في الصفحة الرئيسية بعد أول منشور (تُخفى أسبوعين بـ«ليس الآن»). خطوتان: اكتب بريدك، ثم الرمز من ستة أرقام الذي في عنوان الرسالة. لا كلمة مرور.
   - يمكنك الذهاب إلى بريدك والعودة، فتجد خطوة الرمز كما تركتها. «الصق الرمز» يأخذه مما نسخته، ويدخل وحده حين تكتمل الأرقام الستة.
   - عند أول دخول على جهاز يُجمع ما عليه مع ما في الحساب، ولا يُمحى شيء.
@@ -169,6 +170,14 @@ Optional account sync uses Supabase (project `izstwwixuhhtvzctlkce`, West EU), c
 3. Run `split_books.py` and `ayat_match.py`, and download audio for any new verses.
 4. Run `python3 src/pwa_build.py <this folder>`, then `node src/check.mjs <this folder>` (parses the JS, rejects syntax old iPhones can't read, opens the main pages in headless Chrome and fails on any error), then commit and push. The new service-worker version clears old cached files.
 
+**Feature tour (`demo/`)**
+`demo/index.html` shows one short silent clip per feature, recorded by a script from the built app, so it never has to be filmed by hand.
+- `src/demo/features.mjs` is the single list: title, Arabic text, the «جرّب» link, and the steps that act the feature out (tap, scroll, select, type). Order there is order on the page.
+- After a release that changes how something looks or works: `node src/demo/record.mjs . [ids…]` (no ids = all, about 3 minutes), then `node src/demo/build_page.mjs .`, then commit. Each clip starts from the same sample reader, so re-recording gives the same clip.
+- New feature: add an entry to `features.mjs`, record just its id, rebuild the page.
+- Needs Google Chrome and an ffmpeg with libx264 (`$FFMPEG`, or `src/demo/ff/ffmpeg`, or `ffmpeg` on the PATH). `src/demo/sheet.sh` puts six frames of each clip side by side to check a recording by eye.
+- The service worker leaves `demo/` alone, so the clips never fill readers' offline storage.
+
 **Credits**
 - The posts and comments are by الشيخ أحمد سالم ([Facebook](https://www.facebook.com/ahmd.salm.382858)).
 - The recitation is by الشيخ محمود خليل الحصري, via everyayah.com.
@@ -223,5 +232,9 @@ Optional account sync uses Supabase (project `izstwwixuhhtvzctlkce`, West EU), c
 ### النسب والرابط في النسخ (v58)
 - ما تنسخه يُنسب إلى الشيخ تلقائيًّا: النص، ثم «— الشيخ أحمد سالم»، ثم رابط.
 - **رابط الفقرة:** ينتهي الرابط برقم الفقرة (مثل `#p-1cf499905d-6`)، فيفتح المنشور عندها ويُبرزها بلون ذهبي خفيف لحظات. وإن أضاف تطبيق المحادثة نقطة أو حرفًا في آخر الرابط فلا يضرّ.
+
+### جولة في القطوف (v59)
+- صفحة **«جولة في القطوف»**: خمسة عشر مقطعًا قصيرًا بلا صوت، كلٌّ منها ميزة واحدة كما تظهر على الهاتف، وتحته سطران و«جرّب في القطوف» يفتح الموضع نفسه في التطبيق. ورابطها في «حسابي».
+- المقاطع تُصوَّر آليًّا من التطبيق نفسه، فتُعاد كلها بعد كل تحديث في دقائق، ولا تتأخر عن التطبيق.
 
 </div>
