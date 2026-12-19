@@ -553,3 +553,4 @@ html.atend .sizefab{opacity:0;visibility:hidden;pointer-events:none}
 .seg>button,.toc-h select,.tags a{min-height:44px}
 @media (max-width:400px){.seg>button{min-height:40px}}
 .ptools button{min-width:44px;justify-content:center}
+html.sel .sizefab{opacity:0;visibility:hidden;pointer-events:none}

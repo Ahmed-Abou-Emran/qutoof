@@ -864,7 +864,7 @@ function relatedTo(id,org,gi){
   out.sort((a,b)=>b[1]-a[1]||a[3]-b[3]);return out.slice(0,3).map(x=>x[0]);
 }
 async function quoteCard({ quote, source, url }) {
-  const W = 1080, H = 1350, M = 96, CW = W - 2 * M;
+  const W = 1080, M = 96, CW = W - 2 * M;let H = 1350;
   const PAPER = '#F7F2E8', INK = '#2B2620', ACCENT = '#2E5B45', GOLD = '#7E6026', MUTED = '#8A8176';
   const QF = '"Noto Naskh Arabic", "Amiri", "Geeza Pro", serif';
   const SF = '"Reem Kufi", "IBM Plex Sans Arabic", "Geeza Pro", sans-serif';
@@ -887,7 +887,7 @@ async function quoteCard({ quote, source, url }) {
 
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');
   ctx.direction = 'rtl';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.textAlign = 'center';
@@ -910,8 +910,8 @@ async function quoteCard({ quote, source, url }) {
 
   // Layout: [ornament][gap][quote][gap][rule][gap][source] centred in the area above the url.
   const ORN = 40, G1 = 56, G2 = 60, G3 = 44, SRC = 30;
-  const top = M, bottom = H - M - 56;
-  const maxQuoteH = bottom - top - (ORN + G1 + G2 + G3 + SRC + 10);
+  const top = M;let bottom = H - M - 56;
+  let maxQuoteH = bottom - top - (ORN + G1 + G2 + G3 + SRC + 10);
 
   let size = MAX, lines;
   for (; size >= MIN; size -= 2) {
@@ -920,9 +920,16 @@ async function quoteCard({ quote, source, url }) {
     if (lines.length * size * LH <= maxQuoteH) break;
   }
   if (size < MIN) {
-    size = MIN;
+    // too long for the 4:5 card: keep a readable size and make the card taller (up to 1080×5400), so nothing is cut
+    size = 40;
     ctx.font = `400 ${size}px ${QF}`;
     lines = wrap(quote, CW);
+    const need = Math.ceil(lines.length * size * LH) - maxQuoteH;
+    H = Math.min(5400, H + need + 8); bottom = H - M - 56; maxQuoteH = bottom - top - (ORN + G1 + G2 + G3 + SRC + 10);
+    canvas.height = H; ctx = canvas.getContext('2d'); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `400 ${size}px ${QF}`;
+  }
+  if (lines.length * size * LH > maxQuoteH) {
     const maxLines = Math.max(1, Math.floor(maxQuoteH / (size * LH)));
     lines = lines.slice(0, maxLines);
     const words = lines[maxLines - 1].split(' ');
@@ -1560,19 +1567,27 @@ const offsetIn=(p,node,off)=>{const r=document.createRange();r.setStart(p,0);r.s
 let selPieces=null,lastPieces=null,barAction=null,hideT=null;
 const hlBtn=el('button',{class:'primary',type:'button'});
 const hlCancel=el('button',{class:'iconbtn',type:'button'},'إلغاء');
-const hlImg=el('button',{class:'iconbtn',type:'button','aria-label':'شارك المحدَّد صورة'},'صورة');let barText='';
-const hlBar=el('div',{class:'hlbar',hidden:true,role:'toolbar','aria-label':'التظليل'},hlBtn,hlImg,hlCancel);
+const hlImg=el('button',{class:'iconbtn',type:'button','aria-label':'شارك المحدَّد صورة'},'صورة');let barText='',barCopy='';
+const hlCopy=el('button',{class:'iconbtn',type:'button','aria-label':'انسخ النص المحدَّد'},'انسخ');
+function copyText(t){ // clipboard API first; the old textarea way where it is blocked (iframes, older iOS)
+  const old=()=>{const ta=el('textarea',{readonly:'',style:'position:fixed;top:0;left:0;opacity:0;font-size:16px'});ta.value=t;document.body.append(ta);ta.select();ta.setSelectionRange(0,t.length);let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();return ok};
+  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t).then(()=>true,()=>old());
+  return Promise.resolve(old())}
+function doCopy(){const t=barCopy||barText;if(!t)return;const fresh=barAction===doHighlight;copyText(t).then(ok=>{toast(ok?'نُسخ النص':'تعذّر النسخ. اضغط مطوّلًا على النص واختر «نسخ»');if(ok&&fresh){hideBar();getSelection().removeAllRanges()}})}
+const hlBar=el('div',{class:'hlbar',hidden:true,role:'toolbar','aria-label':'التظليل'},hlBtn,hlCopy,hlImg,hlCancel);
 let tb0=null;const tapOk=e=>{const t=e.changedTouches[0];return !tb0||Math.hypot(t.clientX-tb0.x,t.clientY-tb0.y)<12};
-for(const b of [hlBtn,hlCancel,hlImg]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('touchstart',e=>{e.preventDefault();const t=e.touches[0];tb0={x:t.clientX,y:t.clientY}},{passive:false})}
+for(const b of [hlBtn,hlCancel,hlImg,hlCopy]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('touchstart',e=>{e.preventDefault();const t=e.touches[0];tb0={x:t.clientX,y:t.clientY}},{passive:false})}
 hlBtn.addEventListener('touchend',e=>{e.preventDefault();if(tapOk(e))barAction&&barAction()});
 hlBtn.addEventListener('click',()=>barAction&&barAction());
 hlCancel.addEventListener('touchend',e=>{e.preventDefault();if(!tapOk(e))return;hideBar();getSelection().removeAllRanges()});
 hlCancel.addEventListener('click',()=>{hideBar();getSelection().removeAllRanges()});
 hlImg.addEventListener('touchend',e=>{e.preventDefault();if(tapOk(e))shareImage()});
 hlImg.addEventListener('click',()=>shareImage());
+hlCopy.addEventListener('touchend',e=>{e.preventDefault();if(tapOk(e))doCopy()});
+hlCopy.addEventListener('click',()=>doCopy());
 // v53: html.sel while this bar shows (the toast moves above it); barFrom = the highlight it was opened from, which gets focus back
 let barFrom=null;
-function showBar(label,fn,text){clearTimeout(hideT);hlBtn.textContent=label;barAction=fn;barText=(text||'').replace(/\s+/g,' ').trim();hlImg.hidden=!barText;hlBar.hidden=false;document.documentElement.classList.add('sel');cardSoon()}
+function showBar(label,fn,text,copy){clearTimeout(hideT);hlBtn.textContent=label;barAction=fn;barText=(text||'').replace(/\s+/g,' ').trim();barCopy=(copy||'').trim();hlImg.hidden=!barText;hlCopy.hidden=!barText;hlBar.hidden=false;document.documentElement.classList.add('sel');cardSoon()}
 function hideBar(){document.querySelectorAll('mark.pick').forEach(x=>x.classList.remove('pick'));const had=hlBar.contains(document.activeElement),to=barFrom;barFrom=null;hlBar.hidden=true;document.documentElement.classList.remove('sel');selPieces=null;lastPieces=null;barAction=null;
   if(had&&to&&to.isConnected){try{to.focus({preventScroll:true})}catch(e){}}}
 function doHighlight(){const art=$('#article');const pcs=selPieces||lastPieces;if(!art||!pcs)return;const id=art.dataset.post;addHL(id,pcs);hideBar();getSelection().removeAllRanges();redrawArticle(id);toast('تم التظليل')}
@@ -1589,7 +1604,7 @@ document.addEventListener('selectionchange',()=>{
   }
   if(!pieces.length)return;
   selPieces=pieces;lastPieces=pieces;
-  const txt=pieces.map(x=>x[4]).join(' ');if(barAction!==doHighlight)showBar('ظلّل المحدَّد',doHighlight,txt);else{clearTimeout(hideT);barText=txt.replace(/\s+/g,' ').trim();cardSoon()}
+  const txt=pieces.map(x=>x[4]).join(' '),cp=pieces.map(x=>x[4]).join('\n');if(barAction!==doHighlight)showBar('ظلّل المحدَّد',doHighlight,txt,cp);else{clearTimeout(hideT);barText=txt.replace(/\s+/g,' ').trim();barCopy=cp;cardSoon()}
 });
 function markAction(m){
   const art=$('#article');if(!art)return;const p=m.closest('p[data-b]');const id=art.dataset.post;
@@ -1599,7 +1614,7 @@ function markAction(m){
   const kb=m===document.activeElement,pb=p&&p.dataset.b,pi=p&&p.dataset.i;
   showBar(all.length>1?'إزالة هذا التظليل كاملًا':'إزالة هذا التظليل',()=>{const had=hlBar.contains(document.activeElement);removeHL(id,gs);hideBar();redrawArticle(id);toast('أُزيل التظليل');
     // the highlight is gone, so focus goes to the paragraph it was in (still inside the article: the reading keys keep working)
-    if(had){const np=$('#article p[data-b="'+pb+'"][data-i="'+pi+'"]');if(np){np.setAttribute('tabindex','-1');np.focus({preventScroll:true})}}},all.map(x=>x.textContent).join(' '));
+    if(had){const np=$('#article p[data-b="'+pb+'"][data-i="'+pi+'"]');if(np){np.setAttribute('tabindex','-1');np.focus({preventScroll:true})}}},all.map(x=>x.textContent).join(' '),(()=>{const by=new Map();for(const x of all){const q=x.closest('p');by.set(q,(by.get(q)||[]).concat(x.textContent))}return [...by.values()].map(a=>a.join(' ')).join('\n')})());
   barFrom=m;if(kb)hlBtn.focus({preventScroll:true});
 }
 document.addEventListener('click',e=>{
