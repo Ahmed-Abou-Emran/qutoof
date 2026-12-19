@@ -1,7 +1,8 @@
 # Build the standalone web-app copy of the reader (GitHub Pages) from site/ into the repo dir.
 import json,os,re,shutil,sys,hashlib
 S='/private/tmp/claude-501/-Users-abouemran-Projects-tazakka/f11a4281-2d85-4ec4-8be4-07fe7c3756fa/scratchpad/'
-SITE=S+'site/';ICON=S+'pwa/';OUT=sys.argv[1]
+SITE=S+'site/';OUT=sys.argv[1]
+ICON=os.path.join(OUT,'src/icons/') if os.path.isdir(os.path.join(OUT,'src/icons')) else S+'pwa/'   # icons and og.png live in the repo (src/icons, rendered by render.sh)
 os.makedirs(OUT,exist_ok=True)
 for d in ['books','img','audio']:
   shutil.rmtree(OUT+'/'+d,ignore_errors=True);os.makedirs(OUT+'/'+d)

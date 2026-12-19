@@ -170,6 +170,9 @@ Optional account sync uses Supabase (project `izstwwixuhhtvzctlkce`, West EU), c
 3. Run `split_books.py` and `ayat_match.py`, and download audio for any new verses.
 4. Run `python3 src/pwa_build.py <this folder>`, then `node src/check.mjs <this folder>` (parses the JS, rejects syntax old iPhones can't read, opens the main pages in headless Chrome and fails on any error), then commit and push. The new service-worker version clears old cached files.
 
+**Icons**
+The app icon is drawn in `src/icons/icon.html` («قطوف» in Reem Kufi with a gold star over ط). `src/icons/render.sh` renders the four PNGs (512, 192, 180 for iPhone, and a tighter 32 px favicon) into `src/icons/`; `pwa_build.py` copies them, with `og.png`, to the site root.
+
 **Feature tour (`demo/`)**
 `demo/index.html` shows one short silent clip per feature, recorded by a script from the built app, so it never has to be filmed by hand.
 - `src/demo/features.mjs` is the single list: title, Arabic text, the «جرّب» link, and the steps that act the feature out (tap, scroll, select, type). Order there is order on the page.
@@ -236,5 +239,8 @@ Optional account sync uses Supabase (project `izstwwixuhhtvzctlkce`, West EU), c
 ### جولة في القطوف (v59)
 - صفحة **«جولة في القطوف»**: خمسة عشر مقطعًا قصيرًا بلا صوت، كلٌّ منها ميزة واحدة كما تظهر على الهاتف، وتحته سطران و«جرّب في القطوف» يفتح الموضع نفسه في التطبيق. ورابطها في «حسابي».
 - المقاطع تُصوَّر آليًّا من التطبيق نفسه، فتُعاد كلها بعد كل تحديث في دقائق، ولا تتأخر عن التطبيق.
+
+### أيقونة أوضح (v60)
+- أيقونة التطبيق: كلمة «قطوف» في وسطها بمسافة أوسع حولها فلا تُقصّ أطرافها في الأيقونات المستديرة، والنجمة الذهبية معلّقة فوق الطاء كثمرة مقطوفة. وأيقونة المتصفح الصغيرة بحروف أكبر لتُقرأ.
 
 </div>

@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8">
+<!-- Qutoof icon (option A, 19 Dec 2026): «قطوف» in Reem Kufi with a gold star hanging over ط. Rendered to PNG by render.sh.
+     ?s=<px> sets the size; ?tight=1 is the favicon cut (letters larger so they survive 32 px). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600&display=block">
+<style>html,body{margin:0;background:#2E5B45}svg{display:block}</style>
+<svg id="s" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100" height="100" fill="#2E5B45"/>
+  <g id="g">
+    <text x="50" y="68" text-anchor="middle" font-family="Reem Kufi" font-weight="600" font-size="29" fill="#F6F1E7">قطوف</text>
+    <path transform="translate(-4 0)" d="M57 27 l1.6 3.9 4.1-1.2-1.2 4.1 3.9 1.6-3.9 1.6 1.2 4.1-4.1-1.2-1.6 3.9-1.6-3.9-4.1 1.2 1.2-4.1-3.9-1.6 3.9-1.6-1.2-4.1 4.1 1.2z" fill="#C9A34E"/>
+  </g>
+</svg>
+<script>
+const q=new URLSearchParams(location.search),s=+q.get('s')||512,svg=document.getElementById('s');svg.setAttribute('width',s);svg.setAttribute('height',s);
+if(q.get('tight'))document.getElementById('g').setAttribute('transform','translate(50 52) scale(1.2) translate(-50 -52)');
+</script>
